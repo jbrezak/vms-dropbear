@@ -82,7 +82,9 @@ static int dropbear_chachapoly_crypt(unsigned int seq,
 		return CRYPT_ERROR;
 	}
 
-	STORE64H((uint64_t)seq, seqbuf);
+	/* 64-bit big-endian sequence number; seq is only 32 bits wide */
+	seqbuf[0] = seqbuf[1] = seqbuf[2] = seqbuf[3] = 0;
+	STORE32H(seq, seqbuf + 4);
 	chacha_ivctr64(&state->chacha, seqbuf, sizeof(seqbuf), 0);
 	if ((err = chacha_keystream(&state->chacha, key, sizeof(key))) != CRYPT_OK) {
 		return err;
@@ -128,7 +130,9 @@ static int dropbear_chachapoly_getlength(unsigned int seq,
 		return CRYPT_ERROR;
 	}
 
-	STORE64H((uint64_t)seq, seqbuf);
+	/* 64-bit big-endian sequence number; seq is only 32 bits wide */
+	seqbuf[0] = seqbuf[1] = seqbuf[2] = seqbuf[3] = 0;
+	STORE32H(seq, seqbuf + 4);
 	chacha_ivctr64(&state->header, seqbuf, sizeof(seqbuf), 0);
 	if ((err = chacha_crypt(&state->header, in, sizeof(buf), buf)) != CRYPT_OK) {
 		return err;

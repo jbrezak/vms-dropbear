@@ -38,6 +38,9 @@
 #include "agentfwd.h"
 #include "crypto_desc.h"
 #include "netio.h"
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 
 static void cli_remoteclosed(void) ATTRIB_NORETURN;
 static void cli_sessionloop(void);
@@ -86,7 +89,14 @@ static const packettype cli_packettypes[] = {
 	{0, NULL} /* End */
 };
 
+#ifdef __VMS
+extern const struct ChanType vms_cli_chan_x11;
+#endif
+
 static const struct ChanType *cli_chantypes[] = {
+#ifdef __VMS
+	&vms_cli_chan_x11,
+#endif
 #if DROPBEAR_CLI_REMOTETCPFWD
 	&cli_chan_tcpremote,
 #endif
@@ -102,6 +112,18 @@ void cli_connected(int result, int sock, void* userdata, const char *errstring)
 	if (result == DROPBEAR_FAILURE) {
 		dropbear_exit("Connect failed: %s", errstring);
 	}
+#ifdef __VMS
+	if (vms_io_init(sock) != 0) {
+		close(sock);
+		dropbear_exit("VMS socket I/O initialization failed");
+	}
+	{
+		/* netio.c made the socket non-blocking for connect(). The QIO layer waits for data itself with event flags; left in NBIO mode every
+		 * read completes at once with EWOULDBLOCK and the client spins at full CPU while idle. */
+		int zero = 0;
+		(void)ioctl(sock, FIONBIO, &zero);
+	}
+#endif
 	myses->sock_in = myses->sock_out = sock;
 	DEBUG1(("cli_connected"))
 	ses.socket_prio = DROPBEAR_PRIO_NORMAL;
@@ -131,7 +153,9 @@ void cli_session(int sock_in, int sock_out, struct dropbear_progress_connection 
 
 	kexfirstinitialise(); /* initialise the kex state */
 
+#ifndef __VMS
 	send_msg_kexinit();
+#endif
 
 	session_loop(cli_sessionloop);
 
@@ -211,6 +235,19 @@ static void cli_sessionloop() {
 
 	TRACE2(("enter cli_sessionloop"))
 
+#ifdef __VMS
+	/* The RSX SSHD reads the client identification in its version state,
+	 * then switches to its binary KEX packet reader. Wait for its version
+	 * before sending KEXINIT so both messages cannot arrive in one version
+	 * read on TCPIP Services. */
+	if (ses.remoteident && !ses.kexstate.sentkexinit &&
+			!ses.kexstate.donefirstkex) {
+		DEBUG1(("remote identification received; starting KEX"))
+		send_msg_kexinit();
+		return;
+	}
+#endif
+
 	if (ses.lastpacket == 0) {
 		TRACE2(("exit cli_sessionloop: no real packets yet"))
 		return;
@@ -228,7 +265,11 @@ static void cli_sessionloop() {
 	}
 
 	/* A KEX has finished, so we should go back to our KEX_NOTHING state */
-	if (cli_ses.kex_state != KEX_NOTHING && ses.kexstate.sentnewkeys) {
+	/* switch_keys() resets sentnewkeys when both NEWKEYS packets have
+	 * arrived. A NULL newkeys pointer marks that completed transition. */
+	if (cli_ses.kex_state != KEX_NOTHING && ses.kexstate.donefirstkex &&
+			ses.newkeys == NULL) {
+		DEBUG1(("KEX complete; advancing to userauth"))
 		cli_ses.kex_state = KEX_NOTHING;
 	}
 
@@ -250,10 +291,12 @@ static void cli_sessionloop() {
 		case STATE_NOTHING:
 			/* We've got the transport layer sorted, we now need to request
 			 * userauth */
+			DEBUG1(("KEX complete; requesting userauth service"))
 			send_msg_service_request(SSH_SERVICE_USERAUTH);
 			/* We aren't using any "implicit server authentication" methods,
 			so don't need to wait for a response for SSH_SERVICE_USERAUTH
 			before sending the auth messages (rfc4253 10) */
+			DEBUG1(("sending initial none-auth request"))
 			cli_auth_getmethods();
 			cli_ses.state = USERAUTH_REQ_SENT;
 			TRACE(("leave cli_sessionloop: sent userauth methods req"))
@@ -279,6 +322,9 @@ static void cli_sessionloop() {
 #endif
 
 			if (cli_opts.backgrounded) {
+#ifdef __VMS
+				dropbear_exit("Background mode is not supported on VMS");
+#else
 				int devnull;
 				/* keeping stdin open steals input from the terminal and
 				   is confusing, though stdout/stderr could be useful. */
@@ -292,6 +338,7 @@ static void cli_sessionloop() {
 					dropbear_exit("Backgrounding failed: %d %s", 
 							errno, strerror(errno));
 				}
+#endif
 			}
 			
 #if DROPBEAR_CLI_NETCAT
@@ -376,12 +423,17 @@ static void cli_finished() {
 	TRACE(("cli_finished()"))
 
 	session_cleanup();
+#ifdef __VMS
+	exit(vms_cli_exit_status(cli_ses.retval, 1));
+#else
 	exit(cli_ses.retval);
+#endif
 }
 
 
 /* called when the remote side closes the connection */
 static void cli_remoteclosed() {
+	DEBUG1(("remote socket closed"))
 
 	/* XXX TODO perhaps print a friendlier message if we get this but have
 	 * already sent/received disconnect message(s) ??? */
@@ -447,7 +499,11 @@ void cli_dropbear_exit(int exitcode, const char* format, va_list param) {
 
 	dropbear_log(LOG_INFO, "%s", fullmsg);
 
+#ifdef __VMS
+	exit(vms_cli_exit_status(exitcode, 0));
+#else
 	exit(exitcode);
+#endif
 }
 
 void cli_dropbear_log(int priority, const char* format, va_list param) {

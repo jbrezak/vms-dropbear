@@ -58,7 +58,6 @@ int main(int argc, char ** argv) {
 	crypto_init();
 
 	cli_getopts(argc, argv);
-
 #ifndef DISABLE_SYSLOG
 	if (opts.usingsyslog) {
 		startsyslog("dbclient");

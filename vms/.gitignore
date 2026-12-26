@@ -1,0 +1,6 @@
+# upstream's top-level .gitignore hides these names; here they are hand-written sources
+!include/config.h
+!include/default_options_guard.h
+!include/localoptions.h
+test/.venv/
+__pycache__/

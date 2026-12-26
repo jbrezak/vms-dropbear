@@ -1,0 +1,89 @@
+1 SSHKEYGEN
+
+  Makes, shows and converts SSH keys, and makes the entropy files the SSH
+  programs use.
+
+  Format:
+
+    SSHKEYGEN  [file]  [/qualifiers]
+
+  Without an action qualifier SSHKEYGEN makes a new Ed25519 key: the private
+  key is a seed file (64 hexadecimal digits, owner access only), and the
+  public key is the file of the same name with the type .PUB, in OpenSSH
+  format. SSHKEYGEN prints the SHA256 fingerprint.
+
+  Key generation needs an entropy pool. SSHKEYGEN uses the client's
+  RANDOM.DAT (the logical name SSH_RANDOM, or SSH_DIR:RANDOM.DAT) unless
+  /ENTROPY_FILE names another. Make the pool first with /MAKE_ENTROPY.
+
+2 Parameters
+
+3 file
+
+  The key (seed) file. For a new key it defaults to the logical name
+  SSHD_HOST_SEED, which is how the server's host key is made. The public key
+  is written to the same name with the type .PUB.
+
+2 Qualifiers
+
+3 /COMMENT
+
+  The comment stored in the public key line.
+
+3 /ENTROPY_FILE
+
+  The entropy pool to draw from when making a key. The pool is ratcheted in
+  place, so it must be writable.
+
+3 /FINGERPRINT
+
+  Show the fingerprint of the key in a seed file or .PUB file.
+
+3 /IMPORT
+
+  Convert an OpenSSH public key line ("ssh-ed25519 AAAA... comment") to the
+  64 hexadecimal digits that the sshd reads, and write them to the file
+  parameter.
+
+3 /MAKE_ENTROPY
+
+  Make entropy files of 88 hexadecimal digits each, from the state of the
+  system. A warning says that this is bootstrap quality; for a host key,
+  generate better entropy elsewhere or use /TYPED.
+
+3 /OVERWRITE
+
+  Replace files that already exist.
+
+3 /PUBLIC_KEY
+
+  Print the OpenSSH public key line for a seed file, ready to paste into an
+  AUTHORIZED_KEYS file.
+
+3 /TYPE
+
+  The key type. Ed25519 is the only one.
+
+3 /TYPED
+
+  With /MAKE_ENTROPY: collect entropy from your typing. SSHKEYGEN reads keys
+  from the terminal until it has credited 256 bits of timing, so type
+  irregularly; a held key or steady rhythm earns nothing.
+
+2 Examples
+
+  1. $ SSHKEYGEN /MAKE_ENTROPY=SSH_DIR:RANDOM.DAT
+
+     Makes the client's entropy pool.
+
+  2. $ SSHKEYGEN SSH_DIR:ID_ED25519 /COMMENT="user@host"
+
+     Makes a key pair, SSH_DIR:ID_ED25519 and SSH_DIR:ID_ED25519.PUB.
+
+  3. $ SSHKEYGEN SSH_DIR:ID_ED25519 /PUBLIC_KEY
+
+     Shows the line to put in AUTHORIZED_KEYS on the server.
+
+  4. $ SSHKEYGEN SSH_DIR:ID_ED25519 /FINGERPRINT
+
+     Shows the fingerprint of the key.

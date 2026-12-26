@@ -23,6 +23,9 @@
  * SOFTWARE. */
 
 #include "includes.h"
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 #include "runopts.h"
 #include "signkey.h"
 #include "buffer.h"
@@ -253,6 +256,12 @@ void cli_getopts(int argc, char ** argv) {
 				case 't': /* we want a pty */
 					cli_opts.wantpty = 1;
 					break;
+#ifdef __VMS
+				case 'X': /* X11 forwarding (-Y, trusted, is the same: there is no authorization to restrict) */
+				case 'Y':
+					cli_opts.x11fwd = 1;
+					break;
+#endif
 				case 'T': /* don't want a pty */
 					cli_opts.wantpty = 0;
 					break;
@@ -556,7 +565,12 @@ void cli_getopts(int argc, char ** argv) {
 	   -i argument for multihop, so handle it later. */
 #if (DROPBEAR_CLI_PUBKEY_AUTH)
 	{
+#ifdef __VMS
+		char *idpath = vms_ssh_file("ID_ED25519");
+		if (idpath) { loadidentityfile(idpath, 0); free(idpath); }
+#else
 		loadidentityfile(DROPBEAR_DEFAULT_CLI_AUTHKEY, 0);
+#endif
 	}
 #endif
 }
@@ -1145,7 +1159,11 @@ static void add_extendedopt(const char* origstr) {
 static void apply_config_settings(const char* cli_host_arg) {
 	const char* is_multi_hop_host_target = strchr(cli_host_arg, ',');
 	if (!is_multi_hop_host_target) {
+#ifdef __VMS
+		char* config_path = vms_ssh_file("CONFIG");
+#else
 		char* config_path = expand_homedir_path(DROPBEAR_DEFAULT_SSH_CONFIG);
+#endif
 		FILE* f;
 		if ((f = fopen(config_path, "r")) == NULL) {
 			DEBUG1(("Configuration file '%.200s' not found.", config_path));

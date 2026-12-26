@@ -1,84 +1,90 @@
-## Dropbear SSH
-A smallish SSH server and client
-https://matt.ucc.asn.au/dropbear/dropbear.html
+# Dropbear for OpenVMS VAX
 
-[INSTALL.md](INSTALL.md) has compilation instructions.
+> **Contains agentic created code. If this isn't for you, look elsewhere. Use at your own risk.**
+>
+> Most of this port was written by an AI coding agent (Claude Code) and has not been independently audited. It makes no promise that it
+> is correct, secure or fit for any purpose. It has been tested on **OpenVMS VAX V7.3 with TCP/IP Services V5.1 only**, and only against
+> OpenSSH (macOS) and Paramiko as peers. **Do not use it alongside another SSH implementation on the same system**, see
+> [Name clashes](#name-clashes).
 
-[MULTI.md](MULTI.md) has instructions on making a multi-purpose binary (ie a single binary which performs multiple tasks, to save disk space).
+An SSH server, client and key tool for **OpenVMS VAX V7.3** (DEC C V6.4, TCP/IP Services V5.1), built on
+[Dropbear](https://github.com/mkj/dropbear) 2026.95. It was tried against OpenSSH and Paramiko and logs people in as real VMS users.
 
-[SMALL.md](SMALL.md) has some tips on creating small binaries.
+**This is experimental, unaudited software.** Read [vms/doc/security.md](vms/doc/security.md) before exposing it to anyone. It has been
+run on one system, an emulated VAX 8650 under SIMH.
 
-A mirror of the Dropbear website and tarballs is available at https://dropbear.nl/mirror/.
+This repository is a downstream fork for VMS. It is not part of Dropbear, and these changes are not to be submitted upstream:
+Dropbear does not accept contributions written with LLMs, and most of this port was.
 
-Please contact me if you have any questions/bugs found/features/ideas/comments etc
-There is also a mailing list https://lists.ucc.asn.au/mailman/listinfo/dropbear
+## What you get
 
-Matt Johnston
-matt@ucc.asn.au
+| Image | What it is |
+| --- | --- |
+| `SSHD.EXE` (built as `DROPBEAR_SSHD.EXE`) | the server, run by the TCP/IP Services auxiliary server, one process per connection |
+| `SSH.EXE` | the client; DCL command `SSH` |
+| `SSHKEYGEN.EXE` | keys, fingerprints and entropy files; DCL command `SSHKEYGEN` |
 
+**Server:** `scp -O` (RMS-aware: text and binary files, `-r`, wildcards); password (SYSUAF) and Ed25519 public-key login without a second VMS login prompt; interactive shell with the client's
+terminal type and window size; remote commands (`ssh host command`) with exit status; X11 forwarding to DECwindows programs;
+failed-login lockout; rekeying.
 
-### In the absence of detailed documentation, some notes follow
+**Client:** password and public-key login, OpenSSH-format Ed25519 keys and `known_hosts`, a per-user config file, remote commands,
+X11 forwarding.
 
-----
-#### Server public key auth
+**Algorithms** (everything else is compiled out):
 
-You can use `~/.ssh/authorized_keys` in the same way as with OpenSSH, just put the key entries in that file.
-They should be of the form:
+| Role | Algorithms |
+| --- | --- |
+| Key exchange | `mlkem768x25519-sha256`, `sntrup761x25519-sha512` (and `@openssh.com`), `curve25519-sha256` |
+| Host and user keys | `ssh-ed25519` |
+| Cipher | `chacha20-poly1305@openssh.com` |
 
-    ssh-rsa AAAAB3NzaC1yc2EAAAABIwAAAIEAwVa6M6cGVmUcLl2cFzkxEoJd06Ub4bVDsYrWvXhvUV+ZAM9uGuewZBDoAqNKJxoIn0Hyd0NkyU99UVv6NWV/5YSHtnf35LKds56j7cuzoQpFIdjNwdxAN0PCET/MG8qyskG/2IE2DPNIaJ3Wy+Ws4IZEgdJgPlTYUBWWtCWOGc= someone@hostname
+**Not supported:** `sftp` (use `scp -O`; no `scp` client on VMS yet), port forwarding, agent forwarding, RSA/ECDSA/DSA keys, AES, compression, more than one session
+per connection, standard input for remote commands, window-size changes from the VMS client, DECnet X11 displays.
 
-You must make sure that `~/.ssh`, and the key file, are only writable by the user.
-Beware of editors that split the key into multiple lines.
+## Documentation
 
-Dropbear supports some options for authorized_keys entries, see the manpage.
+| Document | For |
+| --- | --- |
+| [vms/doc/install.md](vms/doc/install.md) | system managers: installing and running the server and client |
+| [vms/doc/usage.md](vms/doc/usage.md) | users: connecting to and from the VAX |
+| [vms/doc/developing.md](vms/doc/developing.md) | developers: layout, building, testing, merging upstream |
+| [vms/doc/security.md](vms/doc/security.md) | what protects the system, and what does not |
+| [vms/doc/authentication.md](vms/doc/authentication.md) | how login without source for LOGINOUT was worked out |
+| [vms/RELEASE_NOTES.md](vms/RELEASE_NOTES.md) | what each release of the VMS port contains |
+| [vms/PROVENANCE.md](vms/PROVENANCE.md) | where the code came from |
 
-----
-#### Client public key auth
+## Quick start
 
-Dropbear can do public key auth as a client.
-But you will have to convert OpenSSH style keys to Dropbear format, or use dropbearkey to create them.
+On the VAX, with the source tree in `VSCODE$ROOT:[DROPBEAR-VMS]`:
 
-If you have an OpenSSH-style private key `~/.ssh/id_rsa`, you need to do:
-
-```sh
-dropbearconvert openssh dropbear ~/.ssh/id_rsa  ~/.ssh/id_rsa.db
-dbclient -i ~/.ssh/id_rsa.db <hostname>
+```
+$ SET DEFAULT VSCODE$ROOT:[DROPBEAR-VMS]
+$ MMS
 ```
 
-Dropbear does not support encrypted hostkeys though can connect to ssh-agent.
+Then follow [vms/doc/install.md](vms/doc/install.md).
 
-----
-If you want to get the public-key portion of a Dropbear private key, look at dropbearkey's `-y` option.
-It will print both public key and fingerprint. If you need the pub key only you can grep by a prefix `ssh-`: 
-```sh
-./dropbearkey -y -f ~/.ssh/id_ed25519 | grep "^ssh-" > ~/.ssh/id_ed25519.pub
-```
+## Name clashes
 
-----
-To run the server, you need to generate server keys, this is one-off:
+The port uses these names on a VMS system. Do not install it on a system that already has another SSH product (HP/VSI TCP/IP Services
+SSH, the DECUS or other third-party servers and clients): the names below can collide, and the installers do not check. The HP/VSI
+product uses the `TCPIP$SSH` prefix too, so a newer TCP/IP Services release is the likeliest to clash.
 
-```sh
-./dropbearkey -t rsa -f dropbear_rsa_host_key
-./dropbearkey -t dss -f dropbear_dss_host_key
-./dropbearkey -t ecdsa -f dropbear_ecdsa_host_key
-./dropbearkey -t ed25519 -f dropbear_ed25519_host_key
-```
+| Kind | Names used here |
+| --- | --- |
+| Account and its directory | `TCPIP$SSH`, `[TCPIP$SSHD]`, `[TCPIP$SSHD_TEST]` |
+| TCP/IP Services services | `SSHD`, `SSH_TEST` (test only) |
+| Images | `SYS$SYSTEM:SSH.EXE`, `SSHKEYGEN.EXE`, `SSH_SCP.EXE`, `SSH_SCP_TEST.EXE`; the server image `SSHD.EXE` in its directory |
+| DCL commands and help | the verbs `SSH` and `SSHKEYGEN` (written into `DCLTABLES.EXE`), their entries in `HELPLIB` |
+| Procedures | `SSHD_INSTALL.COM`, `SSHD_RUN.COM`, `SSH_CLIENT_INSTALL.COM`, `SSH_LOGIN.COM`, `SSH_X11_SETUP.COM` |
+| Logical names | `SSH_DIR`, `SSHD_BANNER`, `SSHD_SCP_IMAGE` and other `SSHD_*` settings |
+| Name tables | `SSH$FAIL` (failed-login records), `SSH$X11` (X11 forwarding) |
+| Per-user files | `SSH_DIR:` (`[.SSH]` under the login directory): `AUTHORIZED_KEYS`, `KNOWN_HOSTS`, `ID_ED25519`, config |
 
-Or alternatively convert OpenSSH keys to Dropbear:
+## Licence
 
-```sh
-./dropbearconvert openssh dropbear /etc/ssh/ssh_host_dsa_key dropbear_dss_host_key
-```
+Dropbear's [LICENSE](LICENSE) covers the upstream code. Parts of the port adapt other work: see [vms/PROVENANCE.md](vms/PROVENANCE.md)
+and `vms/licenses/`. The new VMS code is under the same licence as Dropbear (see the top of `LICENSE`).
 
-You can also get Dropbear to create keys when the first connection is made - this is preferable to generating keys when the system boots.
-Make sure `/etc/dropbear/` exists and then pass `-R` to the dropbear server.
-
-----
-If the server is run as non-root, you most likely won't be able to allocate a pty, and you cannot login as any user other than that running the daemon (obviously).
-Shadow passwords will also be unusable as non-root.
-
-----
-The Dropbear distribution includes a standalone version of OpenSSH's `scp` program.
-You can compile it with `make scp`.
-You may want to change the path of the ssh binary, specified by `_PATH_SSH_PROGRAM` in `options.h`.
-By default the progress meter isn't compiled in to save space, you can enable it by adding `SCPPROGRESS=1` to the `make` commandline.
+`CHANGES` and `manpages/` are upstream's, for the Unix programs; they are kept because upstream's build and release scripts use them.

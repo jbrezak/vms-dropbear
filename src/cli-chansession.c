@@ -34,6 +34,9 @@
 #include "termcodes.h"
 #include "chansession.h"
 #include "agentfwd.h"
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 
 static void cli_closechansess(const struct Channel *channel);
 static int cli_initchansess(struct Channel *channel);
@@ -96,6 +99,12 @@ static void cli_closechansess(const struct Channel *UNUSED(channel)) {
  * RCSID("OpenBSD: sshtty.c,v 1.5 2003/09/19 17:43:35 markus Exp "); */
 static void cli_tty_setup() {
 
+#ifdef __VMS
+	if (vms_cli_term_init() != 0) {
+		dropbear_exit("Failed to initialize VMS terminal");
+	}
+	return;
+#else
 	struct termios tio;
 
 	TRACE(("enter cli_pty_setup"))
@@ -130,10 +139,15 @@ static void cli_tty_setup() {
 
 	cli_ses.tty_raw_mode = 1;
 	TRACE(("leave cli_tty_setup"))
+#endif
 }
 
 void cli_tty_cleanup() {
 
+#ifdef __VMS
+	vms_cli_term_cleanup();
+	return;
+#else
 	TRACE(("enter cli_tty_cleanup"))
 
 	if (cli_ses.tty_raw_mode == 0) {
@@ -148,10 +162,16 @@ void cli_tty_cleanup() {
 	}
 
 	TRACE(("leave cli_tty_cleanup"))
+#endif
 }
 
 static void put_termcodes() {
 
+#ifdef __VMS
+	/* The VMS PTD owns local terminal mode negotiation. */
+	buf_putint(ses.writepayload, 1);
+	buf_putbyte(ses.writepayload, 0);
+#else
 	struct termios tio;
 	unsigned int sshcode;
 	const struct TermCode *termcode;
@@ -223,10 +243,19 @@ static void put_termcodes() {
 	buf_setpos(ses.writepayload, bufpos2); /* Back where we were */
 
 	TRACE(("leave put_termcodes"))
+#endif
 }
 
 static void put_winsize() {
 
+#ifdef __VMS
+	unsigned int cols = 80, rows = 25;
+	(void)vms_cli_term_size(&cols, &rows);
+	buf_putint(ses.writepayload, cols); /* Columns */
+	buf_putint(ses.writepayload, rows); /* Rows */
+	buf_putint(ses.writepayload, 0);  /* Pixel width */
+	buf_putint(ses.writepayload, 0);  /* Pixel height */
+#else
 	struct winsize ws;
 
 	if (ioctl(STDIN_FILENO, TIOCGWINSZ, &ws) < 0) {
@@ -241,6 +270,7 @@ static void put_winsize() {
 	buf_putint(ses.writepayload, ws.ws_row); /* Rows */
 	buf_putint(ses.writepayload, ws.ws_xpixel); /* Width */
 	buf_putint(ses.writepayload, ws.ws_ypixel); /* Height */
+#endif
 
 }
 
@@ -272,7 +302,8 @@ void cli_chansess_winchange() {
 
 static void send_chansess_pty_req(const struct Channel *channel) {
 
-	char* term = NULL;
+	const char *term = NULL;
+	unsigned int term_len;
 
 	TRACE(("enter send_chansess_pty_req"))
 
@@ -282,11 +313,16 @@ static void send_chansess_pty_req(const struct Channel *channel) {
 	buf_putbyte(ses.writepayload, 0);
 
 	/* Get the terminal */
+#ifdef __VMS
+	term = vms_cli_term_type();
+#else
 	term = getenv("TERM");
-	if (term == NULL) {
+	if (term == NULL || term[0] == '\0' || strcasecmp(term, "unknown") == 0) {
 		term = "vt100"; /* Seems a safe default */
 	}
-	buf_putstring(ses.writepayload, term, strlen(term));
+#endif
+	term_len = strlen(term);
+	buf_putstring(ses.writepayload, term, term_len);
 
 	/* Window size */
 	put_winsize();
@@ -297,9 +333,11 @@ static void send_chansess_pty_req(const struct Channel *channel) {
 	encrypt_packet();
 
 	/* Set up a window-change handler */
+#ifndef __VMS
 	if (signal(SIGWINCH, sigwinch_handler) == SIG_ERR) {
 		dropbear_exit("Signal error");
 	}
+#endif
 	TRACE(("leave send_chansess_pty_req"))
 }
 
@@ -333,6 +371,24 @@ static void send_chansess_shell_req(const struct Channel *channel) {
 
 /* Shared for normal client channel and netcat-alike */
 static int cli_init_stdpipe_sess(struct Channel *channel) {
+#ifdef __VMS
+	if (cli_opts.wantpty) {
+		channel->writefd = VMS_VFD_WR;
+		channel->readfd = VMS_VFD_RD;
+		channel->errfd = -1;
+		channel->extrabuf = cbuf_new(opts.recv_window);
+		channel->bidir_fd = 0;
+		return 0;
+	}
+	if (vms_cli_input_active()) {   /* SSH /COPY_ID: standard input is the key file */
+		channel->writefd = STDOUT_FILENO;
+		channel->readfd = VMS_VFD_RD;
+		channel->errfd = STDERR_FILENO;
+		channel->extrabuf = cbuf_new(opts.recv_window);
+		channel->bidir_fd = 0;
+		return 0;
+	}
+#endif
 	channel->writefd = STDOUT_FILENO;
 	setnonblocking(STDOUT_FILENO);
 
@@ -365,6 +421,9 @@ static int cli_initchansess(struct Channel *channel) {
 		channel->prio = DROPBEAR_PRIO_LOWDELAY;
 	}
 
+#ifdef __VMS
+	if (cli_opts.x11fwd) vms_cli_x11_request(channel);
+#endif
 	send_chansess_shell_req(channel);
 
 	if (cli_opts.wantpty) {

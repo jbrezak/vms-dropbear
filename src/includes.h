@@ -28,6 +28,10 @@
 #include "options.h"
 #include "debug.h"
 
+#ifdef __VMS
+/* VMS spike: DEC C and TCP/IP Services headers (vms/vms_includes.h). */
+#include "vms_includes.h"
+#else
 #include <sys/types.h>
 #include <sys/ioctl.h>
 #include <sys/param.h> /* required for BSD4_4 define */
@@ -139,9 +143,15 @@
 #include <sys/endian.h>
 #endif
 
+#endif /* __VMS */
+
 #ifdef BUNDLED_LIBTOM
 #include "../libtomcrypt/src/headers/tomcrypt.h"
 #include "../libtommath/tommath.h"
+#elif defined(__VMS)
+/* DEC C searches the system library for <>; the shims live beside the sources */
+#include "tomcrypt.h"
+#include "tommath.h"
 #else
 #include <tomcrypt.h>
 #include <tommath.h>

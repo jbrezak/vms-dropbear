@@ -65,6 +65,9 @@
 #include "packet.h"
 #include "algo.h"
 #include "runopts.h"
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 
 #if DROPBEAR_SVR_PUBKEY_AUTH
 
@@ -218,6 +221,9 @@ void svr_auth_pubkey(int valid_user) {
 					ses.authstate.pw_name,
 					signkey_name_from_type(keytype, NULL), fp,
 					svr_ses.addrstring);
+#ifdef __VMS
+			vms_real_login = 1;
+#endif
 			send_msg_userauth_success();
 		}
 	} else {
@@ -339,6 +345,11 @@ static int checkpubkey_line(buffer* line, int line_num, const char* filename,
 		}
 		options_buf = buf_new(options_len);
 		buf_putbytes(options_buf, options_start, options_len);
+#if defined(__VMS) && !DROPBEAR_SVR_PUBKEY_OPTIONS_BUILT
+		/* VMS: key options (command=, from=, no-pty ...) are not implemented, so a line that has them must not match:
+		 * accepting it would silently drop the restrictions. */
+		if (options_len > 0) goto out;
+#endif
 
 		/* compare the algorithm. +3 so we have enough bytes to read a space and some base64 characters too. */
 		if (line->pos + algolen+3 > line->len) {
@@ -464,8 +475,15 @@ static int checkpubkey(const char* keyalgo, unsigned int keyalgolen,
 		dropbear_exit("Failed to set euid");
 	}
 #endif
+#ifdef __VMS
+	/* VMS: the user's SYS$LOGIN:[.SSH]AUTHORIZED_KEYS, opened with the user's persona (vms_auth.c) */
+	authfile = vms_auth_open_keyfile(ses.authstate.pw_name);
+	filename = m_strdup("AUTHORIZED_KEYS");
+	if (1) {   /* the else branch below (Unix file open) is not used on VMS */
+#else
 	/* check file permissions, also whether file exists */
 	if (checkpubkeyperms() == DROPBEAR_FAILURE) {
+#endif
 		TRACE(("bad authorized_keys permissions, or file doesn't exist"))
 	} else {
 		int fd;

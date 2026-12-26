@@ -1,0 +1,165 @@
+        .TITLE  CHACHA_VAX - ChaCha20 block function for VAX
+        .IDENT  /V1.0/
+;
+; void vms_chacha_block_words(unsigned char out[64], const unsigned char key[32],
+;                             uint32 w12, uint32 w13, uint32 w14, uint32 w15)
+;
+; Computes one ChaCha20 block (20 rounds, final feed-forward add).  The round
+; body is generated straight-line code (8 quarter-rounds per double round).
+; x0..x11 live in R0..R11, x12..x15 (always the 'd' word of a quarter-round)
+; live on the stack; ROTL replaces the ashl+extzv+bisl3 sequence DEC C emits.
+;
+        .PSECT  CHACHA_CODE,EXE,NOWRT,PIC,SHR,LONG
+        .ENTRY  VMS_CHACHA_BLOCK_WORDS,^M<R2,R3,R4,R5,R6,R7,R8,R9,R10,R11>
+        SUBL2   #68,SP                  ; 0..12 x12..x15, 16 counter, 20..64 spill
+        MOVL    #^X61707865,R0
+        MOVL    #^X3320646E,R1
+        MOVL    #^X79622D32,R2
+        MOVL    #^X6B206574,R3
+        MOVL    8(AP),R11               ; key pointer
+        MOVL    (R11),R4
+        MOVL    4(R11),R5
+        MOVL    8(R11),R6
+        MOVL    12(R11),R7
+        MOVL    16(R11),R8
+        MOVL    20(R11),R9
+        MOVL    24(R11),R10
+        MOVL    28(R11),R11
+        MOVL    12(AP),0(SP)            ; x12
+        MOVL    16(AP),4(SP)            ; x13
+        MOVL    20(AP),8(SP)            ; x14
+        MOVL    24(AP),12(SP)           ; x15
+        MOVL    #10,16(SP)
+10$:
+        ADDL2   R4,R0
+        XORL2   R0,0(SP)
+        ROTL    #16,0(SP),0(SP)
+        ADDL2   0(SP),R8
+        XORL2   R8,R4
+        ROTL    #12,R4,R4
+        ADDL2   R4,R0
+        XORL2   R0,0(SP)
+        ROTL    #8,0(SP),0(SP)
+        ADDL2   0(SP),R8
+        XORL2   R8,R4
+        ROTL    #7,R4,R4
+        ADDL2   R5,R1
+        XORL2   R1,4(SP)
+        ROTL    #16,4(SP),4(SP)
+        ADDL2   4(SP),R9
+        XORL2   R9,R5
+        ROTL    #12,R5,R5
+        ADDL2   R5,R1
+        XORL2   R1,4(SP)
+        ROTL    #8,4(SP),4(SP)
+        ADDL2   4(SP),R9
+        XORL2   R9,R5
+        ROTL    #7,R5,R5
+        ADDL2   R6,R2
+        XORL2   R2,8(SP)
+        ROTL    #16,8(SP),8(SP)
+        ADDL2   8(SP),R10
+        XORL2   R10,R6
+        ROTL    #12,R6,R6
+        ADDL2   R6,R2
+        XORL2   R2,8(SP)
+        ROTL    #8,8(SP),8(SP)
+        ADDL2   8(SP),R10
+        XORL2   R10,R6
+        ROTL    #7,R6,R6
+        ADDL2   R7,R3
+        XORL2   R3,12(SP)
+        ROTL    #16,12(SP),12(SP)
+        ADDL2   12(SP),R11
+        XORL2   R11,R7
+        ROTL    #12,R7,R7
+        ADDL2   R7,R3
+        XORL2   R3,12(SP)
+        ROTL    #8,12(SP),12(SP)
+        ADDL2   12(SP),R11
+        XORL2   R11,R7
+        ROTL    #7,R7,R7
+        ADDL2   R5,R0
+        XORL2   R0,12(SP)
+        ROTL    #16,12(SP),12(SP)
+        ADDL2   12(SP),R10
+        XORL2   R10,R5
+        ROTL    #12,R5,R5
+        ADDL2   R5,R0
+        XORL2   R0,12(SP)
+        ROTL    #8,12(SP),12(SP)
+        ADDL2   12(SP),R10
+        XORL2   R10,R5
+        ROTL    #7,R5,R5
+        ADDL2   R6,R1
+        XORL2   R1,0(SP)
+        ROTL    #16,0(SP),0(SP)
+        ADDL2   0(SP),R11
+        XORL2   R11,R6
+        ROTL    #12,R6,R6
+        ADDL2   R6,R1
+        XORL2   R1,0(SP)
+        ROTL    #8,0(SP),0(SP)
+        ADDL2   0(SP),R11
+        XORL2   R11,R6
+        ROTL    #7,R6,R6
+        ADDL2   R7,R2
+        XORL2   R2,4(SP)
+        ROTL    #16,4(SP),4(SP)
+        ADDL2   4(SP),R8
+        XORL2   R8,R7
+        ROTL    #12,R7,R7
+        ADDL2   R7,R2
+        XORL2   R2,4(SP)
+        ROTL    #8,4(SP),4(SP)
+        ADDL2   4(SP),R8
+        XORL2   R8,R7
+        ROTL    #7,R7,R7
+        ADDL2   R4,R3
+        XORL2   R3,8(SP)
+        ROTL    #16,8(SP),8(SP)
+        ADDL2   8(SP),R9
+        XORL2   R9,R4
+        ROTL    #12,R4,R4
+        ADDL2   R4,R3
+        XORL2   R3,8(SP)
+        ROTL    #8,8(SP),8(SP)
+        ADDL2   8(SP),R9
+        XORL2   R9,R4
+        ROTL    #7,R4,R4
+        DECL    16(SP)
+        BEQL    20$
+        BRW     10$
+20$:
+        MOVL    R0,20(SP)
+        MOVL    R1,24(SP)
+        MOVL    R2,28(SP)
+        MOVL    R3,32(SP)
+        MOVL    R4,36(SP)
+        MOVL    R5,40(SP)
+        MOVL    R6,44(SP)
+        MOVL    R7,48(SP)
+        MOVL    R8,52(SP)
+        MOVL    R9,56(SP)
+        MOVL    R10,60(SP)
+        MOVL    R11,64(SP)
+        MOVL    4(AP),R0                ; out
+        MOVL    8(AP),R1                ; key
+        ADDL3   #^X61707865,20(SP),0(R0)
+        ADDL3   #^X3320646E,24(SP),4(R0)
+        ADDL3   #^X79622D32,28(SP),8(R0)
+        ADDL3   #^X6B206574,32(SP),12(R0)
+        ADDL3   36(SP),0(R1),16(R0)
+        ADDL3   40(SP),4(R1),20(R0)
+        ADDL3   44(SP),8(R1),24(R0)
+        ADDL3   48(SP),12(R1),28(R0)
+        ADDL3   52(SP),16(R1),32(R0)
+        ADDL3   56(SP),20(R1),36(R0)
+        ADDL3   60(SP),24(R1),40(R0)
+        ADDL3   64(SP),28(R1),44(R0)
+        ADDL3   0(SP),12(AP),48(R0)
+        ADDL3   4(SP),16(AP),52(R0)
+        ADDL3   8(SP),20(AP),56(R0)
+        ADDL3   12(SP),24(AP),60(R0)
+        RET
+        .END

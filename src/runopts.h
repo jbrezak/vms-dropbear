@@ -151,6 +151,9 @@ typedef struct cli_runopts {
 
 	char *cmd;
 	int wantpty;
+#ifdef __VMS
+	int x11fwd; /* -X or -Y: ask for X11 forwarding (vms/vms_cli_x11.c) */
+#endif
 	int always_accept_key;
 	int no_hostkey_check;
 	int ask_hostkey;

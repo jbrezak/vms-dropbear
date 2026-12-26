@@ -80,6 +80,11 @@ struct Channel {
 
 	/* Used by client chansession to handle ~ escaping, NULL ignored otherwise */
 	void (*read_mangler)(const struct Channel*, const unsigned char* bytes, int *len);
+#ifdef __VMS
+	/* Data received from the wire, before it is written to the local descriptor: may shorten it in place, or set *len to -1 to refuse the
+	 * connection (the X11 client end checks and replaces the cookie in the first packet). */
+	void (*write_mangler)(const struct Channel*, unsigned char* bytes, int *len);
+#endif
 
 	const struct ChanType* type;
 

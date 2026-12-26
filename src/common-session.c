@@ -23,6 +23,9 @@
  * SOFTWARE. */
 
 #include "includes.h"
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 #include "session.h"
 #include "dbutil.h"
 #include "packet.h"
@@ -92,13 +95,21 @@ void common_session_init(int sock_in, int sock_out) {
 	if (!fuzz.fuzzing)
 #endif
 	{
+#ifdef __VMS
+	/* VMS: no SIGCHLD and a pipe cannot be select()ed; children are PTD sessions. */
+	ses.signal_pipe[0] = ses.signal_pipe[1] = -1;
+	if (0) {
+#else
 	if (pipe(ses.signal_pipe) < 0) {
+#endif
 		dropbear_exit("Signal pipe failed");
 	}
+#ifndef __VMS
 	setnonblocking(ses.signal_pipe[0]);
 	setnonblocking(ses.signal_pipe[1]);
 	ses.maxfd = MAX(ses.maxfd, ses.signal_pipe[0]);
 	ses.maxfd = MAX(ses.maxfd, ses.signal_pipe[1]);
+#endif
 	}
 	
 	ses.writepayload = buf_new(TRANS_MAX_PAYLOAD_LEN);
@@ -176,9 +187,11 @@ void session_loop(void(*loophandler)(void)) {
 #if DROPBEAR_FUZZ
 		if (!fuzz.fuzzing) 
 #endif
+#ifndef __VMS   /* VMS: no signal pipe */
 		{
 		dropbear_fd_set(ses.signal_pipe[0], &readfd);
 		}
+#endif
 
 		/* set up for channels which can be read/written */
 		setchannelfds(&readfd, &writefd, writequeue_has_space);
@@ -204,7 +217,11 @@ void session_loop(void(*loophandler)(void)) {
 			dropbear_fd_set(ses.sock_out, &writefd);
 		}
 
+#ifdef __VMS
+		val = vms_select(ses.sock_in, ses.sock_out, &readfd, &writefd, &timeout);   /* VMS */
+#else
 		val = select(ses.maxfd+1, &readfd, &writefd, NULL, &timeout);
+#endif
 
 		if (ses.exitflag) {
 			dropbear_exit("Terminated by signal");
@@ -227,12 +244,14 @@ void session_loop(void(*loophandler)(void)) {
 		any thing with the data, since the pipe's purpose is purely to
 		wake up the select() above. */
 		ses.channel_signal_pending = 0;
+#ifndef __VMS
 		if (FD_ISSET(ses.signal_pipe[0], &readfd)) {
 			char x;
 			TRACE(("signal pipe set"))
 			while (read(ses.signal_pipe[0], &x, 1) > 0) {}
 			ses.channel_signal_pending = 1;
 		}
+#endif
 
 		/* check for auth timeout, rekeying required etc */
 		checktimeouts();
@@ -443,7 +462,11 @@ static int ident_readln(int fd, char* buf, int count) {
 
 		timeout.tv_sec = 1;
 		timeout.tv_usec = 0;
+#ifdef __VMS
+		if (vms_select(fd, -1, &fds, NULL, &timeout) < 0) {   /* VMS */
+#else
 		if (select(fd+1, &fds, NULL, NULL, &timeout) < 0) {
+#endif
 			if (errno == EINTR) {
 				continue;
 			}
@@ -457,7 +480,11 @@ static int ident_readln(int fd, char* buf, int count) {
 		 * the end, and have to somehow shove bytes back into the normal
 		 * packet reader */
 		if (FD_ISSET(fd, &fds)) {
+#ifdef __VMS
+			num = vms_sock_read(fd, &in, 1);   /* VMS */
+#else
 			num = read(fd, &in, 1);
+#endif
 			/* a "\n" is a newline, "\r" we want to read in and keep going
 			 * so that it won't be read as part of the next line */
 			if (num < 0) {
@@ -649,6 +676,27 @@ const char* get_user_shell() {
 		return ses.authstate.pw_shell;
 	}
 }
+#ifdef __VMS
+/* VMS: no Unix account database. Authentication is "none" followed by LOGINOUT's own
+ * login on the PTD, so the account is a placeholder carrying the requested name. */
+void fill_passwd(const char* username) {
+	if (ses.authstate.pw_name) m_free(ses.authstate.pw_name);
+	if (ses.authstate.pw_dir) m_free(ses.authstate.pw_dir);
+	if (ses.authstate.pw_shell) m_free(ses.authstate.pw_shell);
+	if (ses.authstate.pw_passwd) m_free(ses.authstate.pw_passwd);
+	/* the server's own ids: "only the server's user may log in" then holds trivially */
+	ses.authstate.pw_uid = geteuid();
+	ses.authstate.pw_gid = getegid();
+	{	/* a VMS user name is 1 to 12 letters, digits, '_' or '$' (kept upper-case); anything else is "no such user" */
+		char vmsname[16];
+		if (vms_username_ok(username, vmsname, sizeof(vmsname)) != 0) return;
+		ses.authstate.pw_name = m_strdup(vmsname);
+	}
+	ses.authstate.pw_dir = m_strdup("SYS$LOGIN:");
+	ses.authstate.pw_shell = m_strdup("");
+	ses.authstate.pw_passwd = m_strdup("");
+}
+#else
 void fill_passwd(const char* username) {
 	struct passwd *pw = NULL;
 	if (ses.authstate.pw_name)
@@ -691,6 +739,7 @@ void fill_passwd(const char* username) {
 		ses.authstate.pw_passwd = m_strdup(passwd_crypt);
 	}
 }
+#endif /* __VMS */
 
 /* Called when channels are modified */
 void update_channel_prio() {

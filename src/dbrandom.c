@@ -23,6 +23,9 @@
  * SOFTWARE. */
 
 #include "includes.h"
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 #include "buffer.h"
 #include "dbutil.h"
 #include "bignum.h"
@@ -246,6 +249,19 @@ void seedrandom() {
 	}
 #endif
 
+#ifdef __VMS
+	/* VMS: seed from the persistent entropy pool (no random device). */
+	{
+		unsigned char vms_seed[44];
+		if (vms_entropy_draw(vms_seed) != 0) {
+			dropbear_exit("No entropy: the pool file is unavailable");
+		}
+		sha256_process(&hs, vms_seed, sizeof(vms_seed));
+		m_burn(vms_seed, sizeof(vms_seed));
+		urandom_seeded = 1;
+	}
+#endif
+
 	if (!urandom_seeded) {
 #if DROPBEAR_USE_PRNGD
 		if (process_file(&hs, DROPBEAR_PRNGD_SOCKET, INIT_SEED_SIZE, 1) 
@@ -306,7 +322,9 @@ void seedrandom() {
 
 	/* Feed it all back into /dev/urandom - this might help if Dropbear
 	 * is running from inetd and gets new state each time */
+#ifndef __VMS
 	write_urandom();
+#endif
 }
 
 /* return len bytes of pseudo-random data */

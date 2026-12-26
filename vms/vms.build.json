@@ -1,0 +1,525 @@
+{
+  "version": 1,
+  "targets": [
+    {
+      "name": "libtomcrypt",
+      "type": "olb",
+      "remoteRoot": "[.VMS.CRYPTO]",
+      "sources": [
+        "vms/crypto/vax/chacha_vax.mar",
+        "vms/crypto/vax/poly1305_vax.mar",
+        "vms/crypto/chacha20poly1305_32.c",
+        "vms/crypto/poly1305_donna/poly1305-donna.c",
+        "vms/crypto/compact25519/c25519/c25519.c",
+        "vms/crypto/compact25519/c25519/ed25519.c",
+        "vms/crypto/compact25519/c25519/edsign.c",
+        "vms/crypto/compact25519/c25519/f25519.c",
+        "vms/crypto/compact25519/c25519/fprime.c",
+        "vms/crypto/compact25519/c25519/sha512.c",
+        "vms/crypto/compact25519/compact_ed25519.c",
+        "vms/crypto/compact25519/compact_x25519.c",
+        "vms/crypto/compact25519/compact_wipe.c",
+        "vms/crypto/mlkem768/cbd.c",
+        "vms/crypto/mlkem768/fips202_32.c",
+        "vms/crypto/mlkem768/indcpa.c",
+        "vms/crypto/mlkem768/kem.c",
+        "vms/crypto/mlkem768/ntt.c",
+        "vms/crypto/mlkem768/poly.c",
+        "vms/crypto/mlkem768/polyvec.c",
+        "vms/crypto/mlkem768/randombytes.c",
+        "vms/crypto/mlkem768/reduce.c",
+        "vms/crypto/mlkem768/symmetric-shake.c",
+        "vms/crypto/mlkem768/verify.c",
+        "vms/crypto/sntrup761.c"
+      ],
+      "includeFiles": [
+        "vms/crypto/crypto32.h",
+        "vms/crypto/vms_types.h",
+        "vms/crypto/poly1305_donna/poly1305-donna.h",
+        "vms/crypto/poly1305_donna/poly1305-donna-16.h",
+        "vms/crypto/compact25519/c25519/c25519.h",
+        "vms/crypto/compact25519/c25519/ed25519.h",
+        "vms/crypto/compact25519/c25519/edsign.h",
+        "vms/crypto/compact25519/c25519/f25519.h",
+        "vms/crypto/compact25519/c25519/fprime.h",
+        "vms/crypto/compact25519/c25519/sha512.h",
+        "vms/crypto/compact25519/c25519/sha512_k.h",
+        "vms/crypto/compact25519/c25519/vms_types.h",
+        "vms/crypto/compact25519/compact_ed25519.h",
+        "vms/crypto/compact25519/compact_x25519.h",
+        "vms/crypto/compact25519/compact_wipe.h",
+        "vms/crypto/compact25519/vms_types.h",
+        "vms/crypto/mlkem768/api.h",
+        "vms/crypto/mlkem768/cbd.h",
+        "vms/crypto/mlkem768/compat.h",
+        "vms/crypto/mlkem768/fips202.h",
+        "vms/crypto/mlkem768/indcpa.h",
+        "vms/crypto/mlkem768/keccak_rc.h",
+        "vms/crypto/mlkem768/kem.h",
+        "vms/crypto/mlkem768/ntt.h",
+        "vms/crypto/mlkem768/params.h",
+        "vms/crypto/mlkem768/poly.h",
+        "vms/crypto/mlkem768/polyvec.h",
+        "vms/crypto/mlkem768/randombytes.h",
+        "vms/crypto/mlkem768/reduce.h",
+        "vms/crypto/mlkem768/symmetric.h",
+        "vms/crypto/mlkem768/verify.h",
+        "vms/crypto/mlkem768/vms_random.h",
+        "vms/crypto/mlkem768/vms_types.h",
+        "vms/crypto/sntrup761.h",
+        "vms/crypto/sntrup761_compat.h",
+        "vms/crypto/poly1305_donna/poly1305-donna-vax.h"
+      ],
+      "cc": {
+        "qualifiers": [
+          "/MACHINE_CODE"
+        ]
+      }
+    },
+    {
+      "name": "crypto_kat",
+      "remoteRoot": "[.VMS.CRYPTO]",
+      "dependsOn": [
+        "libtomcrypt"
+      ],
+      "sources": [
+        "vms/crypto/crypto_kat.c"
+      ],
+      "tests": [
+        {
+          "name": "crypto-known-answers",
+          "command": "RUN CRYPTO_KAT.EXE",
+          "expect": "CRYPTO KAT PASS",
+          "timeoutMs": 600000
+        }
+      ]
+    },
+    {
+      "name": "crypto_perf",
+      "remoteRoot": "[.VMS.CRYPTO]",
+      "sources": [
+        "vms/crypto/vax/chacha_vax.mar",
+        "vms/crypto/vax/poly1305_vax.mar",
+        "vms/crypto/chacha20poly1305_32.c",
+        "vms/crypto/poly1305_donna/poly1305-donna.c",
+        "vms/crypto/crypto_perf.c"
+      ],
+      "includeFiles": [
+        "vms/crypto/crypto32.h",
+        "vms/crypto/vms_types.h",
+        "vms/crypto/poly1305_donna/poly1305-donna.h",
+        "vms/crypto/poly1305_donna/poly1305-donna-16.h",
+        "vms/crypto/poly1305_donna/poly1305-donna-vax.h"
+      ],
+      "tests": [
+        {
+          "name": "ssh-chachapoly-packet-throughput",
+          "command": "RUN CRYPTO_PERF.EXE",
+          "expect": "CRYPTO PERF PASS",
+          "timeoutMs": 600000
+        }
+      ]
+    },
+    {
+      "name": "crypto_pq_perf",
+      "remoteRoot": "[.VMS.CRYPTO]",
+      "dependsOn": [
+        "libtomcrypt"
+      ],
+      "sources": [
+        "vms/crypto/crypto_pq_perf.c"
+      ],
+      "tests": [
+        {
+          "name": "mlkem-sha3-timing",
+          "command": "RUN CRYPTO_PQ_PERF.EXE",
+          "expect": "CRYPTO PQ PERF PASS",
+          "timeoutMs": 900000
+        }
+      ]
+    },
+    {
+      "name": "crypto_kex_perf",
+      "remoteRoot": "[.VMS.CRYPTO]",
+      "dependsOn": [
+        "libtomcrypt"
+      ],
+      "sources": [
+        "vms/crypto/crypto_kex_perf.c"
+      ],
+      "includeFiles": [
+        "vms/crypto/compact25519/compact_x25519.h",
+        "vms/crypto/compact25519/compact_ed25519.h",
+        "vms/crypto/compact25519/vms_types.h",
+        "vms/crypto/mlkem768/vms_random.h",
+        "vms/crypto/sntrup761.h"
+      ],
+      "tests": [
+        {
+          "name": "ssh-client-kex-crypto-timing",
+          "command": "RUN CRYPTO_KEX_PERF.EXE",
+          "expect": "KEX CRYPTO PERF PASS",
+          "timeoutMs": 900000
+        }
+      ]
+    },
+    {
+      "name": "crypto_sntrup_phase_perf",
+      "remoteRoot": "[.VMS.CRYPTO]",
+      "dependsOn": [
+        "libtomcrypt"
+      ],
+      "sources": [
+        "vms/crypto/crypto_sntrup_phase_perf.c"
+      ],
+      "includeFiles": [
+        "vms/crypto/sntrup761.c"
+      ],
+      "tests": [
+        {
+          "name": "sntrup-keygen-phases",
+          "command": "RUN CRYPTO_SNTRUP_PHASE_PERF.EXE",
+          "expect": "SNTRUP PHASE PERF PASS",
+          "timeoutMs": 900000
+        }
+      ]
+    },
+    {
+      "name": "sshkeygen",
+      "remoteRoot": "[.VMS.SSHD]",
+      "dependsOn": [
+        "libtomcrypt"
+      ],
+      "sources": [
+        "vms/sshd/sshkeygen.c",
+        "vms/sshd/sshd_rng.c",
+        "vms/sshd/sshd_pool.c",
+        "vms/sshd/sshd_vms_entropy.c",
+        "vms/sshd/sshd_keytime.c",
+        "vms/sshd/sha256_32.c"
+      ],
+      "includeFiles": [
+        "vms/sshd/sshd_rng.h",
+        "vms/sshd/sshd_pool.h",
+        "vms/sshd/sshd_vms_entropy.h",
+        "vms/sshd/sshd_keytime.h",
+        "vms/sshd/sha256_32.h",
+        "vms/sshd/vms_types.h",
+        "vms/sshd/TEST_KEYGEN.COM",
+        "vms/sshd/TEST_RFC_SEED.HEX",
+        "vms/sshd/TEST_RFC.PUB",
+        "vms/sshd/TEST_ENTROPY.HEX"
+      ],
+      "tests": [
+        {
+          "name": "keygen-rfc8032-generate-import",
+          "command": "@TEST_KEYGEN.COM",
+          "expect": "SSHKEYGEN VAX PASS",
+          "timeoutMs": 120000
+        }
+      ]
+    },
+    {
+      "name": "dropbear_core",
+      "type": "olb",
+      "remoteRoot": "[.SRC]",
+      "sources": [
+        "src/buffer.c",
+        "src/packet.c",
+        "src/common-kex.c",
+        "src/common-session.c",
+        "src/common-algo.c",
+        "src/common-channel.c",
+        "src/common-chansession.c",
+        "src/common-runopts.c",
+        "src/svr-kex.c",
+        "src/svr-auth.c",
+        "src/svr-authpubkey.c",
+        "src/svr-session.c",
+        "src/svr-service.c",
+        "src/svr-runopts.c",
+        "src/signkey.c",
+        "src/ed25519.c",
+        "src/kex-x25519.c",
+        "src/kex-pqhybrid.c",
+        "src/chachapoly.c",
+        "src/crypto_desc.c",
+        "src/dbrandom.c",
+        "src/dbutil.c",
+        "src/dbhelpers.c",
+        "src/dbmalloc.c",
+        "src/dbctype.c",
+        "src/queue.c",
+        "src/list.c",
+        "src/circbuffer.c",
+        "src/netio.c",
+        "src/process-packet.c",
+        "src/termcodes.c",
+        "src/compat.c",
+        "src/ltc_prng.c",
+        "src/tcp-accept.c",
+        "src/listener.c",
+        "src/atomicio.c",
+        "src/bignum.c",
+        "src/svr-forward.c",
+        "vms/vms_compat.c",
+        "vms/vms_tomcrypt.c",
+        "vms/vms_tommath.c",
+        "vms/vms_algos.c",
+        "vms/vms_platform.c",
+        "vms/vms_hostkey.c",
+        "vms/vms_chansession.c",
+        "vms/vms_scpsrv.c",
+        "vms/vms_x11.c",
+        "vms/vms_auth.c",
+        "vms/vms_io.c",
+        "vms/vms_disconnect.c",
+        "vms/vms_throttle.c"
+      ],
+      "includeFiles": [
+        "vms/sshd/sshd_term.h",
+        "vms/sshd/sshd_pty.h",
+        "vms/include/vms_hooks.h",
+        "vms/sshd/sha256_32.h",
+        "vms/sshd/vms_types.h",
+        "vms/crypto/poly1305_donna/poly1305-donna.h",
+        "vms/crypto/compact25519/compact_x25519.h",
+        "vms/crypto/compact25519/compact_ed25519.h",
+        "vms/crypto/compact25519/vms_types.h",
+        "vms/crypto/compact25519/c25519/sha512.h",
+        "vms/crypto/compact25519/c25519/vms_types.h",
+        "vms/crypto/mlkem768/vms_random.h",
+        "src/agentfwd.h",
+        "src/algo.h",
+        "src/atomicio.h",
+        "src/auth.h",
+        "src/bignum.h",
+        "src/buffer.h",
+        "src/chachapoly.h",
+        "src/channel.h",
+        "src/chansession.h",
+        "src/circbuffer.h",
+        "src/compat.h",
+        "vms/include/config.h",
+        "src/crypto_desc.h",
+        "src/curve25519.h",
+        "src/dbctype.h",
+        "src/dbhelpers.h",
+        "src/dbmalloc.h",
+        "src/dbrandom.h",
+        "src/dbutil.h",
+        "src/debug.h",
+        "src/default_options.h",
+        "vms/include/default_options_guard.h",
+        "src/dh_groups.h",
+        "src/dss.h",
+        "src/ecc.h",
+        "src/ecdsa.h",
+        "src/ed25519.h",
+        "src/fake-rfc2553.h",
+        "src/forward.h",
+        "src/fuzz-wrapfd.h",
+        "src/fuzz.h",
+        "src/gcm.h",
+        "src/gensignkey.h",
+        "src/includes.h",
+        "src/kex.h",
+        "src/list.h",
+        "src/listener.h",
+        "vms/include/localoptions.h",
+        "src/loginrec.h",
+        "src/ltc_prng.h",
+        "src/mlkem768.h",
+        "src/netio.h",
+        "src/options.h",
+        "src/packet.h",
+        "src/queue.h",
+        "src/rsa.h",
+        "src/runopts.h",
+        "src/service.h",
+        "src/session.h",
+        "src/signkey.h",
+        "src/signkey_ossh.h",
+        "src/sk-ecdsa.h",
+        "src/sk-ed25519.h",
+        "src/sntrup761.h",
+        "src/sntrup761_compat.h",
+        "src/ssh.h",
+        "src/sshpty.h",
+        "src/sysoptions.h",
+        "src/termcodes.h",
+        "vms/include/tomcrypt.h",
+        "vms/include/tommath.h",
+        "vms/include/vms_includes.h",
+        "src/x11fwd.h"
+      ],
+      "cc": {
+        "qualifiers": [
+          "/DEFINE=(LOCALOPTIONS_H_EXISTS=1,DROPBEAR_SERVER=1,DROPBEAR_CLIENT=1,DEBUG_TRACE=3)",
+          "/WARNINGS=(DISABLE=(PTRMISMATCH1,LONGEXTERN,MACROREDEF))",
+          "/INCLUDE_DIRECTORY=([-.VMS.INCLUDE],[-.SRC])"
+        ]
+      }
+    },
+    {
+      "name": "dropbear_sshd",
+      "remoteRoot": "[.SRC]",
+      "dependsOn": [
+        "libtomcrypt",
+        "dropbear_core"
+      ],
+      "sources": [
+        "vms/vms_main.c",
+        "vms/sshd/sshd_pty.c",
+        "vms/sshd/sshd_term.c",
+        "vms/sshd/sshd_pool.c",
+        "vms/sshd/sshd_vms_entropy.c",
+        "vms/sshd/sshd_keytime.c",
+        "vms/sshd/sha256_32.c"
+      ],
+      "includeFiles": [
+        "vms/sshd/sshd_pty.h",
+        "vms/sshd/sshd_term.h",
+        "vms/sshd/sshd_pool.h",
+        "vms/sshd/sshd_vms_entropy.h",
+        "vms/sshd/sshd_keytime.h",
+        "vms/sshd/sha256_32.h",
+        "vms/sshd/vms_types.h",
+        "vms/sshd/TEST_ENTROPY.HEX",
+        "vms/sshd/TEST_HOST_SEED.HEX",
+        "vms/TEST_DBEAR.COM"
+      ],
+      "cc": {
+        "qualifiers": [
+          "/DEFINE=(LOCALOPTIONS_H_EXISTS=1,DROPBEAR_SERVER=1,DROPBEAR_CLIENT=1)",
+          "/WARNINGS=(DISABLE=(PTRMISMATCH1,LONGEXTERN))",
+          "/INCLUDE_DIRECTORY=([-.VMS.INCLUDE],[-.SRC])"
+        ]
+      }
+    },
+    {
+      "name": "dropbear_shim_kat",
+      "remoteRoot": "[.VMS]",
+      "dependsOn": [
+        "libtomcrypt"
+      ],
+      "sources": [
+        "vms/vms_shim_kat.c",
+        "vms/vms_tomcrypt.c",
+        "vms/vms_tommath.c",
+        "vms/vms_algos.c",
+        "vms/sshd/sha256_32.c"
+      ],
+      "includeFiles": [
+        "vms/include/tomcrypt.h",
+        "vms/include/tommath.h",
+        "vms/sshd/sha256_32.h",
+        "vms/sshd/vms_types.h",
+        "vms/crypto/poly1305_donna/poly1305-donna.h",
+        "vms/crypto/compact25519/compact_x25519.h",
+        "vms/crypto/compact25519/compact_ed25519.h",
+        "vms/crypto/compact25519/vms_types.h",
+        "vms/crypto/mlkem768/api.h",
+        "vms/crypto/mlkem768/vms_random.h",
+        "vms/crypto/compact25519/c25519/sha512.h",
+        "vms/crypto/compact25519/c25519/vms_types.h"
+      ],
+      "tests": [
+        {
+          "name": "dropbear-shim-known-answers",
+          "command": "RUN DROPBEAR_SHIM_KAT.EXE",
+          "expect": "DROPBEAR SHIM KAT PASS",
+          "timeoutMs": 300000
+        }
+      ],
+      "cc": {
+        "qualifiers": [
+          "/INCLUDE_DIRECTORY=([.INCLUDE],[-.SRC])"
+        ]
+      }
+    },
+    {
+      "name": "vms_rmsfile_test",
+      "remoteRoot": "[.VMS]",
+      "sources": [
+        "vms/vms_rmsfile_test.c",
+        "vms/vms_rmsfile.c",
+        "vms/vms_textclass.c"
+      ],
+      "includeFiles": [
+        "vms/vms_rmsfile.h"
+      ],
+      "tests": [
+        {
+          "name": "rms-file-layer",
+          "command": "RUN VMS_RMSFILE_TEST.EXE",
+          "expect": "RMSFILE VAX PASS",
+          "timeoutMs": 300000
+        }
+      ]
+    },
+    {
+      "name": "ssh_scp",
+      "outputName": "SSH_SCP",
+      "remoteRoot": "[.VMS]",
+      "sources": [
+        "vms/vms_scp_helper.c",
+        "vms/vms_rmsfile.c",
+        "vms/vms_textclass.c"
+      ],
+      "includeFiles": [
+        "vms/vms_rmsfile.h"
+      ],
+      "tests": []
+    },
+    {
+      "name": "dropbear_ssh",
+      "outputName": "SSH",
+      "remoteRoot": "[.SRC]",
+      "dependsOn": [
+        "libtomcrypt",
+        "dropbear_core"
+      ],
+      "sources": [
+        "src/cli-auth.c",
+        "src/cli-authpasswd.c",
+        "src/cli-kex.c",
+        "src/cli-session.c",
+        "src/cli-runopts.c",
+        "src/cli-chansession.c",
+        "src/cli-authpubkey.c",
+        "src/cli-tcpfwd.c",
+        "src/cli-channel.c",
+        "src/cli-authinteract.c",
+        "src/cli-agentfwd.c",
+        "src/cli-readconf.c",
+        "vms/vms_cli_entry.c",
+        "vms/vms_cli_main.c",
+        "vms/vms_cli_stubs.c",
+        "vms/vms_cli_term.c",
+        "vms/vms_cli_x11.c",
+        "vms/sshd/sshd_pool.c",
+        "vms/sshd/sshd_vms_entropy.c",
+        "vms/sshd/sshd_keytime.c",
+        "vms/sshd/sha256_32.c"
+      ],
+      "includeFiles": [
+        "src/cli-main.c",
+        "vms/sshd/sshd_pool.h",
+        "vms/sshd/sshd_vms_entropy.h",
+        "vms/sshd/sshd_keytime.h",
+        "vms/sshd/sha256_32.h",
+        "vms/sshd/vms_types.h",
+        "vms/SSH_LOGIN.COM"
+      ],
+      "cc": {
+        "qualifiers": [
+          "/DEFINE=(LOCALOPTIONS_H_EXISTS=1,DROPBEAR_SERVER=1,DROPBEAR_CLIENT=1)",
+          "/WARNINGS=(DISABLE=(PTRMISMATCH1,LONGEXTERN))",
+          "/INCLUDE_DIRECTORY=([-.VMS.INCLUDE],[-.SRC])"
+        ]
+      },
+      "tests": []
+    }
+  ]
+}

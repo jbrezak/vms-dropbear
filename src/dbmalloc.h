@@ -2,7 +2,11 @@
 #define DBMALLOC_H_
 
 #include "options.h"
+#ifdef __VMS
+#include <inttypes.h>
+#else
 #include <stdint.h>
+#endif
 #include <stdlib.h>
 
 void * m_malloc(size_t size);

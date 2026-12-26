@@ -34,11 +34,14 @@ def dropbear(request):
 			break
 	# Check it's still running
 		assert p.poll() is None
-	# Ready
+	# Ready. Read the log while the tests run, so the server never blocks on a full pipe
+	lines = []
+	drain = threading.Thread(target=lambda: lines.extend(l.rstrip() for l in p.stderr), daemon=True)
+	drain.start()
 	yield p
 	p.terminate()
 	print("Terminated dropbear. Flushing output:")
-	lines = [l.rstrip() for l in p.stderr]
+	drain.join()
 	for l in lines:
 		print(l)
 

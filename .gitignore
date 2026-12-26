@@ -31,3 +31,5 @@ tags
 /test/init/
 /test/fakekey
 .vscode/
+/release/*.zip
+/release/v*/

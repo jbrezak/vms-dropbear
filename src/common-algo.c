@@ -300,7 +300,9 @@ static const struct dropbear_kex kex_sntrup761 = {DROPBEAR_KEX_PQHYBRID, NULL, 0
 /* For sntrup761 */
 volatile int16_t crypto_int16_optblocker = 0;
 volatile int32_t crypto_int32_optblocker = 0;
+#ifndef __VMS /* int64_t is a struct on VAX; only sntrup761 (disabled) uses this */
 volatile int64_t crypto_int64_optblocker = 0;
+#endif
 
 
 /* data == NULL for non-kex algorithm identifiers */

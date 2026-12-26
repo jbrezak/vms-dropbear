@@ -27,6 +27,9 @@
 
 
 #include "includes.h"
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 #include "dbutil.h"
 #include "session.h"
 #include "buffer.h"
@@ -121,6 +124,16 @@ void recv_msg_userauth_request() {
 			strncmp(methodname, AUTH_METHOD_NONE,
 				AUTH_METHOD_NONE_LEN) == 0) {
 		TRACE(("recv_msg_userauth_request: 'none' request"))
+#ifdef __VMS
+		if (valid_user && vms_auth_none_allowed())
+		{
+			dropbear_log(LOG_NOTICE, "Auth 'none' accepted for '%s' from %s",
+					ses.authstate.pw_name, svr_ses.addrstring);
+			send_msg_userauth_success();
+			goto out;
+		}
+		else
+#endif
 		if (valid_user
 				&& svr_opts.allowblankpass
 				&& !svr_opts.noauthpass
@@ -142,6 +155,21 @@ void recv_msg_userauth_request() {
 		}
 	}
 	
+#ifdef __VMS
+	/* too many recent failures from this address (or for this user from it): no password or key attempts, and no hashing */
+	if (vms_intr_blocked(valid_user ? ses.authstate.pw_name : NULL)) {
+		dropbear_log(LOG_WARNING, "Authentication blocked for '%s' from %s: too many recent failures",
+				valid_user ? ses.authstate.pw_name : "?", svr_ses.addrstring);
+		/* VMS still counts a password turned away here: our limit is lower than LGI_BRK_LIM, so VMS would otherwise never
+		 * see enough failures to treat the source as an intruder */
+		if (valid_user && methodlen == AUTH_METHOD_PASSWORD_LEN &&
+				strncmp(methodname, AUTH_METHOD_PASSWORD, AUTH_METHOD_PASSWORD_LEN) == 0) {
+			vms_intr_report(ses.authstate.pw_name, 0);
+		}
+		send_msg_userauth_failure(0, 1);
+		goto out;
+	}
+#endif
 #if DROPBEAR_SVR_PASSWORD_AUTH
 	if (!svr_opts.noauthpass &&
 			!(svr_opts.norootpass && ses.authstate.pw_uid == 0) ) {

@@ -1,0 +1,7 @@
+# Python packages for the Paramiko interoperability tests (vms/tools/testenv.py installs them into vms/test/.venv).
+# ssh_oracle.py reaches into Paramiko internals, hence the upper bound.
+paramiko>=5,<6
+cryptography>=42
+# Optional, only for the sntrup761 Paramiko case (it is skipped without): liboqs (brew install liboqs, or your
+# distribution's liboqs-dev) and its bindings, which are not on PyPI under this name:
+#   vms/test/.venv/bin/python3 -m pip install git+https://github.com/open-quantum-safe/liboqs-python.git

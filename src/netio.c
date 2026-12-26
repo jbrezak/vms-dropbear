@@ -1,4 +1,7 @@
 #include "netio.h"
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 #include "list.h"
 #include "dbutil.h"
 #include "session.h"
@@ -10,6 +13,7 @@ struct dropbear_progress_connection {
 	struct addrinfo *res_iter;
 
 	char *remotehost, *remoteport; /* For error reporting */
+	int manual_addr; /* VMS client uses gethostbyname() storage */
 
 	connect_callback cb;
 	void *cb_data;
@@ -18,6 +22,7 @@ struct dropbear_progress_connection {
 								or NULL. */
 
 	int sock;
+	int connected; /* VMS blocking connect completed inside connect_try_next() */
 
 	char* errstring;
 	char *bind_address, *bind_port;
@@ -29,7 +34,9 @@ Does not close sockets */
 static void remove_connect(struct dropbear_progress_connection *c, m_list_elem *iter) {
 	if (c->res) {
 		/* Only call freeaddrinfo if connection is not AF_UNIX. */
-		if (c->res->ai_family != AF_UNIX) {
+		if (c->manual_addr) {
+			m_free(c->res);
+		} else if (c->res->ai_family != AF_UNIX) {
 			freeaddrinfo(c->res);
 		} else {
 			m_free(c->res);
@@ -124,7 +131,17 @@ static void connect_try_next(struct dropbear_progress_connection *c) {
 		ses.maxfd = MAX(ses.maxfd, c->sock);
 		set_sock_nodelay(c->sock);
 		set_sock_priority(c->sock, c->prio);
+#ifdef __VMS
+		if (!ses.isserver && vms_socket_nbio(c->sock, 1) == -1) {
+			m_free(c->errstring);
+			c->errstring = m_strdup(strerror(errno));
+			close(c->sock);
+			c->sock = -1;
+			continue;
+		}
+#else
 		setnonblocking(c->sock);
+#endif
 
 #if DROPBEAR_CLIENT_TCP_FAST_OPEN
 		fastopen = (c->writequeue != NULL && r->ai_family != AF_UNIX);
@@ -173,6 +190,13 @@ static void connect_try_next(struct dropbear_progress_connection *c) {
 			continue;
 		} else {
 			/* new connection was successful, wait for it to complete */
+#ifdef __VMS
+			if (res == 0 && !ses.isserver) {
+				c->connected = 1;
+			} else if (res == 0) {
+				c->connected = 1;
+			}
+#endif
 			break;
 		}
 	}
@@ -214,8 +238,43 @@ struct dropbear_progress_connection *connect_remote(const char* remotehost, cons
 	hints.ai_socktype = SOCK_STREAM;
 	hints.ai_family = AF_UNSPEC;
 
-	err = getaddrinfo(remotehost, remoteport, &hints, &c->res);
-	if (err) {
+#ifdef __VMS
+	if (!ses.isserver) {
+		struct in_addr ip;
+		struct hostent *host = NULL;
+		int numeric;
+		char *end;
+		unsigned long port = strtoul(remoteport, &end, 10);
+		/* gethostbyname() here does not take a numeric address */
+		ip.s_addr = inet_addr(remotehost);
+		numeric = ip.s_addr != (unsigned int)-1;
+		if (!numeric) host = gethostbyname(remotehost);
+		if ((!numeric && (!host || host->h_addrtype != AF_INET || host->h_length < 4)) ||
+			*end || port == 0 || port > 65535) {
+			c->errstring = m_strdup("VMS client host or port lookup failed");
+		} else {
+			struct addrinfo *r;
+			struct sockaddr_in *addr;
+			r = m_malloc(sizeof(*r) + sizeof(*addr));
+			addr = (struct sockaddr_in *)(r + 1);
+			r->ai_family = AF_INET;
+			r->ai_socktype = SOCK_STREAM;
+			r->ai_protocol = 0;
+			r->ai_addrlen = sizeof(*addr);
+			r->ai_addr = (struct sockaddr *)addr;
+			r->ai_next = NULL;
+			addr->sin_family = AF_INET;
+			addr->sin_port = htons((unsigned short)port);
+			memcpy(&addr->sin_addr, numeric ? (void *)&ip : (void *)host->h_addr, 4);
+			c->res = c->res_iter = r;
+			c->manual_addr = 1;
+		}
+	} else
+#endif
+	{
+		err = getaddrinfo(remotehost, remoteport, &hints, &c->res);
+	}
+	if (c->res == NULL && c->errstring == NULL) {
 		int len;
 		len = 100 + strlen(gai_strerror(err));
 		c->errstring = (char*)m_malloc(len);
@@ -307,6 +366,14 @@ void set_connect_fds(fd_set *writefd) {
 			connect_try_next(c);
 		}
 		if (c->sock >= 0) {
+#ifdef __VMS
+			/* Immediate VMS connects are dispatched without select(). */
+			if (c->connected) {
+				c->cb(DROPBEAR_SUCCESS, c->sock, c->cb_data, NULL);
+				remove_connect(c, iter);
+				return;
+			}
+#endif
 			dropbear_fd_set(c->sock, writefd);
 		} else {
 			/* Final failure */
@@ -348,6 +415,10 @@ void handle_connect_fds(const fd_set *writefd) {
 			c->errstring = m_strdup(strerror(val));
 		} else {
 			/* New connection has been established */
+#ifdef __VMS
+			/* Keep client sockets in NBIO mode. The VMS event-flag QIO layer
+			 * handles EWOULDBLOCK completions and retries on its next wake. */
+#endif
 			c->cb(DROPBEAR_SUCCESS, c->sock, c->cb_data, NULL);
 			remove_connect(c, iter);
 			TRACE(("leave handle_connect_fds - success"))

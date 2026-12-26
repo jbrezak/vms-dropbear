@@ -49,6 +49,7 @@ static void hashkeys(unsigned char *out, unsigned int outlen,
 
 /* Send our list of algorithms we can use */
 void send_msg_kexinit() {
+	DEBUG1(("send SSH_MSG_KEXINIT"))
 
 	CHECKCLEARTOWRITE();
 	buf_putbyte(ses.writepayload, SSH_MSG_KEXINIT);
@@ -159,6 +160,7 @@ static void switch_keys(void) {
 
 /* Bring new keys into use after a key exchange, and let the client know*/
 void send_msg_newkeys() {
+	DEBUG1(("send SSH_MSG_NEWKEYS"))
 
 	TRACE(("enter send_msg_newkeys"))
 
@@ -187,6 +189,7 @@ void send_msg_newkeys() {
 
 /* Bring the new keys into use after a key exchange */
 void recv_msg_newkeys() {
+	DEBUG1(("received SSH_MSG_NEWKEYS"))
 
 	TRACE(("enter recv_msg_newkeys"))
 
@@ -496,6 +499,7 @@ void recv_msg_kexinit() {
 	unsigned int local_ident_len = 0;
 
 	TRACE(("<- KEXINIT"))
+	DEBUG1(("received SSH_MSG_KEXINIT"))
 	TRACE(("enter recv_msg_kexinit"))
 	
 	if (!ses.kexstate.sentkexinit) {
@@ -673,6 +677,7 @@ static void read_kex_algos() {
 	}
 	TRACE(("kexguess2 %d", kexguess2))
 	DEBUG3(("kex algo %s", algo->name))
+	DEBUG1(("kex: algorithm: %s", algo->name))
 	ses.newkeys->algo_kex = algo->data;
 
 	/* server_host_key_algorithms */

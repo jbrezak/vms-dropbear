@@ -1,0 +1,151 @@
+        .TITLE  POLY1305_VAX - Poly1305 block function for VAX (26-bit limbs, EMUL)
+        .IDENT  /V1.0/
+;
+; void vms_poly1305_blocks(poly1305_state_internal_t *st,
+;                          const unsigned char *m, size_t bytes)
+;
+; Processes whole 16-byte blocks: h = (h + m) * r mod 2^130-5 with five 26-bit
+; limbs.  EMUL gives the 32x32->64 products DEC C cannot express (25 EMUL per
+; block instead of 100 MULL3 for 13-bit limbs).  State layout (longwords):
+;   r[5] @0, s[5]=5*r @20, h[5] @40, pad[4] @60, leftover @76,
+;   buffer[16] @80, final @96.
+; Registers: R2..R6 h0..h4, R7 state, R8:R9 accumulator d, R10:R11 product,
+; R0 carry, R1 message pointer.  Temporaries on the stack: N0..N4 @0..16,
+; HIBIT @20.  Product/carry body is generated straight-line code.
+;
+        .PSECT  POLY1305_CODE,EXE,NOWRT,PIC,SHR,LONG
+        .ENTRY  VMS_POLY1305_BLOCKS,^M<R2,R3,R4,R5,R6,R7,R8,R9,R10,R11>
+        SUBL2   #24,SP
+        MOVL    4(AP),R7                ; st
+        MOVL    40(R7),R2
+        MOVL    44(R7),R3
+        MOVL    48(R7),R4
+        MOVL    52(R7),R5
+        MOVL    56(R7),R6
+        CLRL    20(SP)
+        TSTB    96(R7)                  ; final?
+        BNEQ    5$
+        MOVL    #^X1000000,20(SP)       ; hibit = 1<<24 unless final block
+5$:     CMPL    12(AP),#16
+        BGEQU   10$
+        BRW     90$
+10$:    MOVL    8(AP),R1                ; message pointer
+        BICL3   #^XFC000000,(R1),R0     ; h0 += m[0..3] & 0x3ffffff
+        ADDL2   R0,R2
+        EXTZV   #2,#26,3(R1),R0         ; h1 += (m[3..6] >> 2) & 0x3ffffff
+        ADDL2   R0,R3
+        EXTZV   #4,#26,6(R1),R0
+        ADDL2   R0,R4
+        EXTZV   #6,#26,9(R1),R0
+        ADDL2   R0,R5
+        EXTZV   #8,#24,12(R1),R0        ; h4 += (m[12..15] >> 8) | hibit
+        BISL2   20(SP),R0
+        ADDL2   R0,R6
+        ; d0
+        EMUL    R2,0(R7),#0,R8
+        EMUL    R3,36(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R4,32(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R5,28(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R6,24(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        ASHQ    #-26,R8,R0              ; carry = d >> 26
+        BICL3   #^XFC000000,R8,0(SP)
+        ; d1
+        EMUL    R2,4(R7),#0,R8
+        ADDL2   R0,R8                   ; + carry from previous limb
+        ADWC    #0,R9
+        EMUL    R3,0(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R4,36(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R5,32(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R6,28(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        ASHQ    #-26,R8,R0              ; carry = d >> 26
+        BICL3   #^XFC000000,R8,4(SP)
+        ; d2
+        EMUL    R2,8(R7),#0,R8
+        ADDL2   R0,R8                   ; + carry from previous limb
+        ADWC    #0,R9
+        EMUL    R3,4(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R4,0(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R5,36(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R6,32(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        ASHQ    #-26,R8,R0              ; carry = d >> 26
+        BICL3   #^XFC000000,R8,8(SP)
+        ; d3
+        EMUL    R2,12(R7),#0,R8
+        ADDL2   R0,R8                   ; + carry from previous limb
+        ADWC    #0,R9
+        EMUL    R3,8(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R4,4(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R5,0(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R6,36(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        ASHQ    #-26,R8,R0              ; carry = d >> 26
+        BICL3   #^XFC000000,R8,12(SP)
+        ; d4
+        EMUL    R2,16(R7),#0,R8
+        ADDL2   R0,R8                   ; + carry from previous limb
+        ADWC    #0,R9
+        EMUL    R3,12(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R4,8(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R5,4(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        EMUL    R6,0(R7),#0,R10
+        ADDL2   R10,R8
+        ADWC    R11,R9
+        ASHQ    #-26,R8,R0              ; carry = d >> 26
+        BICL3   #^XFC000000,R8,16(SP)
+        MULL2   #5,R0                   ; h0 = n0 + 5*carry
+        ADDL3   R0,0(SP),R2
+        EXTZV   #26,#6,R2,R0            ; carry = h0 >> 26
+        BICL2   #^XFC000000,R2
+        ADDL3   R0,4(SP),R3             ; h1 = n1 + carry
+        MOVL    8(SP),R4
+        MOVL    12(SP),R5
+        MOVL    16(SP),R6
+        ADDL2   #16,8(AP)
+        SUBL2   #16,12(AP)
+        CMPL    12(AP),#16
+        BLSSU   90$
+        BRW     10$
+90$:    MOVL    R2,40(R7)
+        MOVL    R3,44(R7)
+        MOVL    R4,48(R7)
+        MOVL    R5,52(R7)
+        MOVL    R6,56(R7)
+        RET
+        .END

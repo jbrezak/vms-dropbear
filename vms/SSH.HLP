@@ -1,0 +1,156 @@
+1 SSH
+
+  Connects to another computer over SSH and runs a shell or one command on it.
+
+  Format:
+
+    SSH  destination  [remote-command]
+
+  The destination is a host name, or "user@host" in quotation marks. Without
+  a remote command you get an interactive shell on the other computer.
+
+  Always put a destination that contains @ in quotation marks. DCL would
+  otherwise read user@host as the parameter "user" followed by the command
+  procedure @host.
+
+  Names you type without quotation marks reach the program in capital
+  letters. A user name that arrives entirely in capitals is changed to lower
+  case, and so is the host name; /PRESERVE_CASE keeps the user name as it
+  arrived. Anything in quotation marks, including the remote command, keeps
+  its case.
+
+  Per-user files are in SYS$LOGIN:[.SSH] (the directory SSH_DIR: after
+  SSH_LOGIN.COM has run): KNOWN_HOSTS, CONFIG, ID_ED25519, ID_ED25519.PUB and
+  RANDOM.DAT. The logical name SSH_CONFIG, if it names a directory, replaces
+  that directory.
+
+2 Parameters
+
+3 destination
+
+  The host to connect to: a name or an address, or "user@host" in quotation
+  marks. If it is missing, SSH prompts for it.
+
+3 remote-command
+
+  A command for the other computer, in quotation marks. SSH runs it and
+  returns; without it you get an interactive shell.
+
+2 Qualifiers
+
+3 /COPY_ID
+  /COPY_ID[=file]
+
+  Installs your public key on the other computer, so that you can then log
+  in with the key instead of a password, as OpenSSH's ssh-copy-id does. The
+  file is SSH_DIR:ID_ED25519.PUB unless another is named; a file that is not
+  a public key is refused. No remote command may be given.
+
+     $ SSH/COPY_ID "user@host"
+
+3 /ACCEPT_HOST_KEY
+
+  Accept a host key that is not yet in KNOWN_HOSTS without asking, and add it.
+  Use it only for a host you have checked some other way.
+
+3 /X11
+
+  Forward X11 connections: programs you start on the other computer open
+  their windows on the display this process uses. The display is the one in
+  the logical name DECW$DISPLAY, host:n.s, reached over TCP port 6000+n.
+
+  The case this is built for: you reach this VAX with  ssh -Y  from a
+  workstation (the SSH server here defines DECW$DISPLAY for you), and from
+  here  SSH /X11 otherhost  carries X programs on otherhost back through this
+  VAX to the workstation. A display that needs an authorization cookie (for a
+  local X server) takes it from the logical name SSH_X11_COOKIE, 32 hex digits.
+  Without DECW$DISPLAY, or with a DECnet or local-transport display, SSH says
+  so and carries on without forwarding.
+
+3 /IDENTITY
+
+  Key files to offer for public-key login, instead of the default
+  SSH_DIR:ID_ED25519. The files are Ed25519 seed files made by SSHKEYGEN.
+
+3 /KEEPALIVE
+
+  Send a keepalive message when the connection has been quiet for this long.
+  0 means never.
+
+3 /OPTION
+
+  Options in the form of the OpenSSH -o option, such as "StrictHostKeyChecking=no".
+
+3 /PORT
+
+  The TCP port of the server. The default is 22.
+
+3 /PRESERVE_CASE
+
+  Do not change the case of the user name, even if it arrived entirely in
+  capital letters.
+
+3 /PTY
+
+  /PTY asks for a terminal on the other computer; /NOPTY refuses one. The default is a
+  terminal for a shell and none for a remote command.
+
+3 /QUIET
+
+  Do not show the banner sent by the server.
+
+3 /USER
+
+  The user name on the other computer. If /USER is not given, the name is the
+  one in the destination or the CONFIG file, otherwise the name of the VMS
+  user, in lower case.
+
+2 Examples
+
+  1. $ SSH "user@host.example"
+
+     Opens a shell on host.example as user.
+
+  2. $ SSH LOCKER.HOME /USER=john /PORT=2222
+
+     The same, on port 2222, with the user and port as qualifiers.
+
+  3. $ SSH "user@host.example" "uname -a"
+
+     Runs one command and returns to DCL.
+
+  4. $ SSH LOOP
+
+     LOOP is a host name defined in SSH_DIR:CONFIG:
+
+       Host loop
+           HostName 127.0.0.1
+           Port 2224
+           User builder
+
+2 Exit_status
+
+  When SSH ends, DCL's $STATUS and $SEVERITY say how:
+
+    success                        $STATUS = 1 (SS$_NORMAL), severity 1
+    the remote command ended with  severity 2 (error), no message printed;
+    status n (1 to 4095)           n = ($STATUS .AND. %X7FF8) / 8
+    the connection failed          severity 4 (fatal), for example host
+    (no route, refused, bad host   unreachable, authentication refused, host
+    key, authentication)           key mismatch; the reason is printed first
+
+  All three set bit 28, so DCL prints no extra message of its own. Use
+  $SEVERITY in a procedure:  $ SSH host "command"  then  $ IF $SEVERITY .NE. 1.
+
+  A remote shell session ends with status 0.
+
+2 Files
+
+  SSH_DIR:KNOWN_HOSTS    host keys the client has accepted (OpenSSH format)
+  SSH_DIR:CONFIG         per-host settings: Host, HostName, Port, User, IdentityFile
+  SSH_DIR:ID_ED25519     private key (a seed file); owner access only
+  SSH_DIR:ID_ED25519.PUB the matching public key
+  SSH_DIR:RANDOM.DAT     the client's entropy pool; it must be writable
+
+  SSH_DIR: is defined by SSH_LOGIN.COM. Without it, use the directory
+  [.SSH] under your login directory (SYS$LOGIN).

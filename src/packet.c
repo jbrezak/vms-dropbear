@@ -23,6 +23,9 @@
  * SOFTWARE. */
 
 #include "includes.h"
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 #include "packet.h"
 #include "session.h"
 #include "dbutil.h"
@@ -113,7 +116,11 @@ void write_packet() {
 	len = writebuf->len - writebuf->pos;
 	dropbear_assert(len > 0);
 	/* Try to write as much as possible */
+#ifdef __VMS
+	written = vms_sock_write(ses.sock_out, buf_getptr(writebuf, len), len);   /* VMS */
+#else
 	written = write(ses.sock_out, buf_getptr(writebuf, len), len);
+#endif
 
 	if (written < 0) {
 		if (errno == EINTR || errno == EAGAIN) {
@@ -180,7 +187,11 @@ void read_packet() {
 		 */
 		len = 0;
 	} else {
+#ifdef __VMS
+		len = vms_sock_read(ses.sock_in, buf_getptr(ses.readbuf, maxlen), maxlen);   /* VMS */
+#else
 		len = read(ses.sock_in, buf_getptr(ses.readbuf, maxlen), maxlen);
+#endif
 
 		if (len == 0) {
 			ses.remoteclosed();
@@ -231,8 +242,13 @@ static int read_packet_init() {
 	maxlen = blocksize - ses.readbuf->pos;
 			
 	/* read the rest of the packet if possible */
+#ifdef __VMS
+	slen = vms_sock_read(ses.sock_in, buf_getwriteptr(ses.readbuf, maxlen),
+			maxlen);   /* VMS */
+#else
 	slen = read(ses.sock_in, buf_getwriteptr(ses.readbuf, maxlen),
 			maxlen);
+#endif
 	if (slen == 0) {
 		ses.remoteclosed();
 	}

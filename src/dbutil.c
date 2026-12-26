@@ -62,6 +62,12 @@
 #endif
 
 #include "includes.h"
+#ifdef __VMS
+#include <ioctl.h>       /* TCP/IP Services FIONBIO socket control */
+#endif
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 #include "dbutil.h"
 #include "buffer.h"
 #include "session.h"
@@ -618,6 +624,12 @@ void m_close(int fd) {
 	if (fd < 0) {
 		return;
 	}
+#ifdef __VMS
+	if (vms_vfd_is(fd)) {   /* VMS: the PTD session, not a file descriptor */
+		vms_vfd_close(fd);
+		return;
+	}
+#endif
 
 	do {
 		val = close(fd);
@@ -632,12 +644,23 @@ void m_close(int fd) {
 void setnonblocking(int fd) {
 
 	int fl = 0;
+#ifdef __VMS
+	int one = 1;
+#endif
 	TRACE(("setnonblocking: %d", fd))
 
 #if DROPBEAR_FUZZ
 	if (fuzz.fuzzing) {
 		return;
 	}
+#endif
+#ifdef __VMS
+	/* Socket data is handled by async SYS$QIO and vms_io's event flags.
+	 * Socket descriptors keep NBIO enabled; other descriptors stay blocking. */
+	(void)fd;
+	(void)one;
+	(void)fl;
+	return;
 #endif
 	fl = fcntl(fd, F_GETFL, 0);
 	if (fl == -1) {
@@ -656,6 +679,14 @@ void setnonblocking(int fd) {
 	}
 	TRACE(("leave setnonblocking"))
 }
+
+#ifdef __VMS
+int vms_socket_nbio(int fd, int enabled)
+{
+	int flag = enabled ? 1 : 0;
+	return ioctl(fd, FIONBIO, &flag);
+}
+#endif
 
 void disallow_core() {
 	struct rlimit lim = {0};
@@ -817,6 +848,11 @@ void fsync_parent_dir(const char* fn) {
 int fd_read_pending(int fd) {
 	fd_set fds;
 	struct timeval timeout;
+#ifdef __VMS
+	if (vms_vfd_is(fd)) {
+		return vms_vfd_pending(fd);
+	}
+#endif
 
 	DROPBEAR_FD_ZERO(&fds);
 	dropbear_fd_set(fd, &fds);

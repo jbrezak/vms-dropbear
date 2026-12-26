@@ -24,6 +24,9 @@
  * SOFTWARE. */
 
 #include "includes.h"
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 #include "session.h"
 #include "dbutil.h"
 #include "algo.h"
@@ -70,6 +73,7 @@ static void cli_kex_free_param(void) {
 }
 
 void send_msg_kexdh_init() {
+	DEBUG1(("send SSH_MSG_KEXDH_INIT"))
 	TRACE(("send_msg_kexdh_init()"))	
 
 	CHECKCLEARTOWRITE();
@@ -115,9 +119,11 @@ void send_msg_kexdh_init() {
 
 /* Handle a diffie-hellman key exchange reply. */
 void recv_msg_kexdh_reply() {
+	DEBUG1(("received SSH_MSG_KEXDH_REPLY"))
 
 	sign_key *hostkey = NULL;
-	unsigned int keytype, keybloblen;
+	enum signkey_type keytype;
+	unsigned int keybloblen;
 	unsigned char* keyblob = NULL;
 
 	TRACE(("enter recv_msg_kexdh_reply"))
@@ -263,11 +269,29 @@ static void ask_to_confirm(const unsigned char* keyblob, unsigned int keybloblen
 	dropbear_exit("Didn't validate host key");
 }
 
-static FILE* open_known_hosts_file(int * readonly)
+static FILE* open_known_hosts_file(int * read_only)
 {
 	FILE * hostsfile = NULL;
 	char * filename = NULL;
 	char * homedir = NULL;
+
+#ifdef __VMS
+	filename = vms_ssh_file("KNOWN_HOSTS");
+	if (filename == NULL) goto out;
+	hostsfile = fopen(filename, "a+");
+	if (hostsfile != NULL) {
+		*read_only = 0;
+		fseek(hostsfile, 0, SEEK_SET);
+	} else if (errno == EACCES || errno == EROFS) {
+		*read_only = 1;
+		hostsfile = fopen(filename, "r");
+	}
+	if (hostsfile == NULL) {
+		dropbear_log(LOG_WARNING, "Failed to open known-hosts file %s: %s",
+				filename, strerror(errno));
+	}
+	goto out;
+#endif
 	
 	homedir = getenv("HOME");
 
@@ -299,13 +323,13 @@ static FILE* open_known_hosts_file(int * readonly)
 		hostsfile = fopen(filename, "a+");
 		
 		if (hostsfile != NULL) {
-			*readonly = 0;
+			*read_only = 0;
 			fseek(hostsfile, 0, SEEK_SET);
 		} else {
 			/* We mightn't have been able to open it if it was read-only */
 			if (errno == EACCES || errno == EROFS) {
 					TRACE(("trying readonly: %s", strerror(errno)))
-					*readonly = 1;
+					*read_only = 1;
 					hostsfile = fopen(filename, "r");
 			}
 		}
@@ -326,7 +350,7 @@ out:
 static void checkhostkey(const unsigned char* keyblob, unsigned int keybloblen) {
 
 	FILE *hostsfile = NULL;
-	int readonly = 0;
+	int read_only = 0;
 	unsigned int hostlen, algolen;
 	unsigned long len;
 	const char *algoname = NULL;
@@ -341,7 +365,7 @@ static void checkhostkey(const unsigned char* keyblob, unsigned int keybloblen) 
 
 	algoname = signkey_name_from_type(ses.newkeys->algo_hostkey, &algolen);
 
-	hostsfile = open_known_hosts_file(&readonly);
+	hostsfile = open_known_hosts_file(&read_only);
 	if (!hostsfile)	{
 		ask_to_confirm(keyblob, keybloblen, algoname);
 		/* ask_to_confirm will exit upon failure */
@@ -417,7 +441,7 @@ static void checkhostkey(const unsigned char* keyblob, unsigned int keybloblen) 
 
 	/* If we get here, they said yes */
 
-	if (readonly) {
+	if (read_only) {
 		TRACE(("readonly"))
 		goto out;
 	}

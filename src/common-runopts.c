@@ -23,6 +23,9 @@
  * SOFTWARE. */
 
 #include "includes.h"
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 #include "runopts.h"
 #include "signkey.h"
 #include "buffer.h"
@@ -41,13 +44,24 @@ int readhostkey(const char * filename, sign_key * hostkey,
 	int ret = DROPBEAR_FAILURE;
 	buffer *buf;
 
+#ifdef __VMS
+	/* room for an OpenSSH-format key file as well as Dropbear's own blob */
+	buf = buf_new(4096);
+#else
 	buf = buf_new(MAX_PRIVKEY_SIZE);
+#endif
 
 	if (buf_readfile(buf, filename) == DROPBEAR_FAILURE) {
 		goto out;
 	}
 	buf_setpos(buf, 0);
 
+#ifdef __VMS
+	/* VMS: the host key is the 32-byte Ed25519 seed written by sshkeygen. */
+	if (vms_seed_to_privkey(buf)) {
+		buf_setpos(buf, 0);
+	} else
+#endif
 	addrandom(buf_getptr(buf, buf->len), buf->len);
 
 	if (buf_get_priv_key(buf, hostkey, type) == DROPBEAR_FAILURE) {

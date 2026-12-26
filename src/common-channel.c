@@ -25,6 +25,9 @@
 /* Handle the multiplexed channels, such as sessions, x11, agent connections */
 
 #include "includes.h"
+#ifdef __VMS
+#include "vms_hooks.h"
+#endif
 #include "session.h"
 #include "packet.h"
 #include "ssh.h"
@@ -354,6 +357,9 @@ void channel_connect_done(int result, int sock, void* user_data, const char* err
 	{
 		channel->readfd = channel->writefd = sock;
 		channel->bidir_fd = 1;
+#ifdef __VMS
+		if (strcmp(channel->type->name, "x11") == 0) vms_xs_add(sock);   /* VMS: the client's connection to its X server */
+#endif
 		channel->conn_pending = NULL;
 		send_msg_channel_open_confirmation(channel, channel->recvwindow,
 				channel->recvmaxpacket);
@@ -423,7 +429,17 @@ static int writechannel_fallback(struct Channel* channel, int fd, circbuffer *cb
 
 	/* Write the first portion of the circular buffer */
 	cbuf_readptrs(cbuf, &circ_p1, &circ_len1, &circ_p2, &circ_len2);
+#ifdef __VMS
+	if (circ_len1 == 0) return DROPBEAR_SUCCESS;   /* VMS: a zero-length socket write returns garbage with EINVAL */
+	written = vms_vfd_is(fd) ? vms_vfd_write(fd, circ_p1, circ_len1)   /* VMS */
+	        : vms_xs_is(fd) ? vms_xs_write(fd, circ_p1, circ_len1)
+	        : write(fd, circ_p1, circ_len1);
+#else
 	written = write(fd, circ_p1, circ_len1);
+#endif
+#ifdef __VMS
+	vms_x11_trace(channel, 'w', circ_p1, circ_len1, (int)written, errno);
+#endif
 	if (written < 0) {
 		if (errno != EINTR && errno != EAGAIN) {
 			TRACE(("channel IO write error fd %d %s", fd, strerror(errno)))
@@ -639,6 +655,10 @@ static void remove_channel(struct Channel * channel) {
 	if (IS_DROPBEAR_SERVER || (channel->writefd != STDOUT_FILENO)) {
 		/* close the FDs in case they haven't been done
 		 * yet (they might have been shutdown etc) */
+#ifdef __VMS
+		vms_xs_release(channel->writefd);
+		vms_xs_release(channel->readfd);
+#endif
 		TRACE(("CLOSE writefd %d", channel->writefd))
 		m_close(channel->writefd);
 		TRACE(("CLOSE readfd %d", channel->readfd))
@@ -735,7 +755,13 @@ static void send_msg_channel_data(struct Channel *channel, int isextended) {
 	buf_putint(ses.writepayload, 0);
 
 	/* read the data */
+#ifdef __VMS
+	len = vms_vfd_is(fd) ? vms_vfd_read(fd, buf_getwriteptr(ses.writepayload, maxlen), maxlen)   /* VMS */
+	    : vms_xs_is(fd) ? vms_xs_read(fd, buf_getwriteptr(ses.writepayload, maxlen), maxlen)
+	    : read(fd, buf_getwriteptr(ses.writepayload, maxlen), maxlen);
+#else
 	len = read(fd, buf_getwriteptr(ses.writepayload, maxlen), maxlen);
+#endif
 
 	if (len <= 0) {
 		if (len == 0 || errno != EINTR) {
@@ -822,6 +848,21 @@ void common_recv_msg_channel_data(struct Channel *channel, int fd,
 	dropbear_assert(channel->recvwindow >= datalen);
 	channel->recvwindow -= datalen;
 	dropbear_assert(channel->recvwindow <= opts.recv_window);
+
+#ifdef __VMS
+	if (channel->write_mangler) {
+		int newlen = (int)datalen;
+		unsigned int origlen = datalen;
+		channel->write_mangler(channel, buf_getptr(ses.payload, datalen), &newlen);
+		if (newlen < 0) {
+			/* refused: end the local side, the peer sees a close */
+			close_chan_fd(channel, fd, SHUT_RDWR);
+			return;
+		}
+		datalen = (unsigned int)newlen;
+		channel->recvdonelen += origlen - datalen;     /* the bytes dropped still count against the window */
+	}
+#endif
 
 	/* Attempt to write the data immediately without having to put it in the circular buffer */
 	consumed = datalen;
@@ -1056,6 +1097,9 @@ static void close_chan_fd(struct Channel *channel, int fd, int how) {
 
 	if (channel->bidir_fd) {
 		TRACE(("SHUTDOWN(%d, %d)", fd, how))
+#ifdef __VMS
+		if (how != 0) vms_xs_flush(fd);   /* VMS: let a queued write go out first */
+#endif
 		shutdown(fd, how);
 		if (how == 0) {
 			closeout = 1;
@@ -1064,6 +1108,9 @@ static void close_chan_fd(struct Channel *channel, int fd, int how) {
 		}
 	} else {
 		TRACE(("CLOSE some fd %d", fd))
+#ifdef __VMS
+		vms_xs_release(fd);
+#endif
 		m_close(fd);
 		closein = closeout = 1;
 	}
@@ -1087,6 +1134,9 @@ static void close_chan_fd(struct Channel *channel, int fd, int how) {
 	if (channel->bidir_fd && channel->readfd == FD_CLOSED 
 		&& channel->writefd == FD_CLOSED && channel->errfd == FD_CLOSED) {
 		TRACE(("CLOSE (finally) of %d", fd))
+#ifdef __VMS
+		vms_xs_release(fd);
+#endif
 		m_close(fd);
 	}
 }

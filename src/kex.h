@@ -29,6 +29,10 @@
 #include "algo.h"
 #include "signkey.h"
 
+/* Declare these tags before pointer-returning prototypes for DEC C. */
+struct kex_curve25519_param;
+struct kex_pqhybrid_param;
+
 void send_msg_kexinit(void);
 void recv_msg_kexinit(void);
 void send_msg_newkeys(void);

@@ -1,0 +1,22 @@
+! SSH.CLD -- the DCL command for the SSH client.
+!   SET COMMAND SSH.CLD          (SSH_CLIENT_INSTALL.COM adds it to DCLTABLES for everyone; SSH_LOGIN.COM does it for one process)
+!   SSH "user@host" ["remote command"]          or   SSH host /USER=name
+!
+! Quote the destination when it has an @: an unquoted user@host is split by DCL into the parameter "user" and the command
+! procedure @host.  Unquoted values arrive in capitals; names that arrive entirely in capitals are lowercased (/PRESERVE_CASE
+! turns that off), and quoted values keep their case.
+DEFINE VERB SSH
+    IMAGE "SYS$SYSTEM:SSH.EXE"
+    PARAMETER P1, LABEL=DESTINATION, PROMPT="Destination (put user@host in quotes)", VALUE(REQUIRED)
+    PARAMETER P2, LABEL=COMMAND, VALUE
+    QUALIFIER USER, VALUE(REQUIRED), NONNEGATABLE
+    QUALIFIER PORT, VALUE(REQUIRED, TYPE=$NUMBER), NONNEGATABLE
+    QUALIFIER IDENTITY, VALUE(REQUIRED, TYPE=$FILE, LIST), NONNEGATABLE
+    QUALIFIER PTY, NEGATABLE
+    QUALIFIER X11, NONNEGATABLE
+    QUALIFIER QUIET, NONNEGATABLE
+    QUALIFIER ACCEPT_HOST_KEY, NONNEGATABLE
+    QUALIFIER KEEPALIVE, VALUE(REQUIRED, TYPE=$NUMBER), NONNEGATABLE
+    QUALIFIER OPTION, VALUE(REQUIRED, LIST), NONNEGATABLE
+    QUALIFIER PRESERVE_CASE, NONNEGATABLE
+    QUALIFIER COPY_ID, VALUE(TYPE=$FILE), NONNEGATABLE
