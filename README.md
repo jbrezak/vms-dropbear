@@ -40,7 +40,7 @@ X11 forwarding.
 | Cipher | `chacha20-poly1305@openssh.com` |
 
 **Not supported:** `sftp` (use `scp -O`; no `scp` client on VMS yet), port forwarding, agent forwarding, RSA/ECDSA/DSA keys, AES, compression, more than one session
-per connection, standard input for remote commands, window-size changes from the VMS client, DECnet X11 displays.
+per connection, standard input for remote commands, DECnet X11 displays. The VMS client has further limits: see "Known limits" in [vms/RELEASE_NOTES.md](vms/RELEASE_NOTES.md).
 
 ## Documentation
 

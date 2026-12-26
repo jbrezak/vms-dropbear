@@ -53,6 +53,9 @@ computer (XQuartz on a Mac). **Use `-Y`** (or `ForwardX11Trusted yes`) for DECte
 
 ## Connecting from the VAX
 
+The VMS client has limits: it does not follow window resizes, it reads only some X11 displays, it has no `scp`, and `SSH/COPY_ID` needs a
+Unix shell on the far host. See "Known limits of the VMS client" in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
+
 `HELP SSH` and `HELP SSHKEYGEN` describe every qualifier.
 
 ```
@@ -75,7 +78,7 @@ $ SSHKEYGEN [.SSH]ID_ED25519                  ! makes the key pair
 
 The client also reads an unencrypted OpenSSH private key made by `ssh-keygen -t ed25519`. Passphrase-protected keys are refused.
 
-To log in somewhere with your key, install its public half there once (you are asked for the password that time):
+To log in somewhere with your key, install its public half there once, on a host with a Unix shell (you are asked for the password that time; not for a VMS host, see [RELEASE_NOTES.md](../RELEASE_NOTES.md)):you are asked for the password that time):
 
 ```
 $ SSH/COPY_ID "user@host"

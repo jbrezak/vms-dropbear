@@ -43,7 +43,7 @@ Based on Dropbear 2026.95 plus three upstream commits (upstream commit `30af0777
 
 - DCL commands `SSH` and `SSHKEYGEN`, with online help.
 - Password and public-key login, OpenSSH-format Ed25519 keys and `known_hosts`, a per-user config file, remote commands, X11 forwarding.
-- `SSH/COPY_ID` installs your public key on another host.
+- `SSH/COPY_ID` installs your public key on another host (Unix-like hosts only, see below).
 - Connects to numeric addresses.
 
 ### Algorithms
@@ -51,9 +51,21 @@ Based on Dropbear 2026.95 plus three upstream commits (upstream commit `30af0777
 `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `curve25519-sha256`; `ssh-ed25519`; `chacha20-poly1305@openssh.com`. Nothing else is
 built.
 
+### Known limits of the VMS client (`SSH.EXE`)
+
+- **Terminal size:** the size is sent once, when the session starts. VMS gives a program no event when the terminal is resized, so the client
+  cannot follow a window resize. (The server does apply the size an OpenSSH client sends, see [doc/usage.md](doc/usage.md).)
+- **X11 forwarding** works from a session that itself arrived through `ssh -X` or `ssh -Y` (the display is taken from `DECW$DISPLAY`, or the one
+  the server recorded for the terminal), or when you name the display yourself with `SSH_X11_DISPLAY` (`host:n.s`). A display made by
+  `SET DISPLAY/CREATE` in an ordinary DECwindows session is not read, and DECnet and local displays are not supported. There is no `xauth`: if the
+  display needs a cookie, define `SSH_X11_COOKIE` (32 hex digits).
+- **No `scp` client:** copy files to or from the VAX with `scp -O` run on another computer.
+- **`SSH/COPY_ID`** sends a Unix shell command, so it works only against hosts with a POSIX shell, not against a VMS host. To install a key on
+  a VMS host, run `ssh-copy-id` from another computer or append the key to `AUTHORIZED_KEYS` yourself ([doc/usage.md](doc/usage.md)).
+
 ### Known limits
 
-No `scp` client on VMS, no SFTP, no port or agent forwarding, no RSA/ECDSA/DSA keys, no window-size changes from the VMS client, no
+No SFTP, no port or agent forwarding, no RSA/ECDSA/DSA keys, no
 more than one session per connection, no standard input for remote commands. Pasting several lines at once can overrun the terminal's
 type-ahead buffer. See [doc/developing.md](doc/developing.md) (backlog) and [doc/security.md](doc/security.md).
 
