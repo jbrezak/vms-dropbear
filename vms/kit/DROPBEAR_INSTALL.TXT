@@ -1,0 +1,166 @@
+DROPBEAR SSH for OpenVMS VAX -- install notes
+=============================================
+
+What this kit is
+----------------
+The Dropbear-engine SSH server and client for OpenVMS VAX (upstream
+Dropbear 2026.95, VMS port revision +3), delivered as one PCSI kit
+(version V26.95-2 -- PCSI version fields are two digits, so the
+upstream year maps to year-minus-2000, and -2 is the port ECO digit):
+
+  * server   DROPBEAR_SSHD.EXE, installed as a TCP/IP Services service
+  * client   SSH.EXE (ssh), SSHKEYGEN.EXE (key tool), SSH_SCP.EXE (scp
+             helper the server runs for every user)
+  * verbs    SSH and SSHKEYGEN in the system command table, help in
+             HELPLIB (HELP SSH, HELP SSHKEYGEN)
+
+Install (as SYSTEM, or any account with SYSPRV, CMKRNL and OPER; TCP/IP
+Services must be running):
+
+  $ PRODUCT INSTALL DROPBEAR /SOURCE=<where the kit is>
+
+The install procedure creates the service account, the directories, the
+host key and entropy pool (if not present), the SSHD service on port 22,
+the verbs and the help, and runs an in-process check.  It is safe to run
+again: an existing host key, entropy pool and account are kept, and the
+service record is replaced.
+
+What is installed where
+-----------------------
+  [DROPBEAR$ROOT]  (SYS$COMMON:[VMS$COMMON.DROPBEAR$ROOT])
+      the kit files: images, procedures, CLDs, help, these notes,
+      LICENSE.TXT
+  SYS$COMMON:[SYSEXE]
+      SSH.EXE, SSHKEYGEN.EXE, SSH_SCP.EXE -- what the verbs and the
+      server run (protection S:RWED,O:RWED,G:RE,W:RE)
+  SYS$COMMON:[SYSLIB]DCLTABLES.EXE
+      SSH and SSHKEYGEN verbs (the pre-kit table is kept as
+      DCLTABLES_BEFORE_SSH.EXE, made once)
+  SYS$COMMON:[SYSHLP]HELPLIB.HLB
+      SSH and SSHKEYGEN help (the pre-kit library is kept as
+      HELPLIB_BEFORE_SSH.HLB, made once)
+  SYS$SYSDEVICE:[TCPIP$SSHD]
+      the service home: SSHD.EXE, SSHKEYGEN.EXE, SSHD_RUN.COM,
+      SSH_X11_SETUP.COM, HOST_SEED.HEX (+ HOST_SEED.PUB).  The home is
+      owned by the installer; the service account reads it through an
+      ACL and cannot rewrite its own image or procedure.
+      [.VAR]  ENTROPY_POOL.HEX (the service account's; rewritten on
+              every connection)
+      [.LOG]  SSHD_<pid>.LOG and .ERR, one pair per connection
+  SYS$SYSDEVICE:[TCPIP$SSH]
+      the service account's home (AUTHORIZED_KEYS)
+
+The service account TCPIP$SSH (UIC [3655,6]) has no interactive, batch
+or remote login.  IMPERSONATE, SYSPRV and SECURITY are authorized but
+not default privileges: the server enables the first two only to check
+a password, read the user's AUTHORIZED_KEYS and start the session, and
+SECURITY only to report failed logins to VMS break-in detection.  Its
+password is generated on target and wiped; the account never logs in.
+
+After the install
+-----------------
+  1. RECORD the host key fingerprint the installer printed, and give it
+     to users over a channel other than SSH (users compare it at first
+     login).
+  2. Test from another computer:  ssh -p 22 <vms-user>@<host>  should
+     reach a $ prompt; a wrong password should be refused.
+  3. X11 forwarding: the SSH$X11 and SSH$FAIL name tables do not
+     survive a reboot.  Add to SYS$MANAGER:SYSTARTUP_VMS.COM:
+
+         $ @SYS$SYSDEVICE:[TCPIP$SSHD]SSH_X11_SETUP TABLE [3655,6]
+
+     The kit added the lookup block to SYS$MANAGER:SYLOGIN.COM (the old
+     file is kept as SYLOGIN.COM_BEFORE_SSH_X11).
+
+The host key and entropy
+------------------------
+VMS has no random device.  If no host key or entropy pool is present,
+the installer makes them with SSHKEYGEN from system counters, the clock
+and timing jitter.  That is BOOTSTRAP QUALITY ONLY: weak on an emulated
+machine, and unreviewed on real hardware.  The install prints a
+%DROPBEAR-W-WEAKENT warning when it does this; it never stops to ask,
+so unattended installs still complete.
+
+For anything that matters, supply the files yourself, BEFORE the
+install (existing files are kept):
+
+  * HOST_SEED.HEX: 32 random bytes as 64 hex digits, in
+    SYS$SYSDEVICE:[TCPIP$SSHD]
+  * ENTROPY_POOL.HEX: 44 random bytes as 88 hex digits, in
+    SYS$SYSDEVICE:[TCPIP$SSHD.VAR]
+
+Make them from /dev/urandom on another machine you trust (head -c 32
+and head -c 44, written as hex), move them over an encrypted or
+physically controlled channel (not telnet or FTP), and erase every other
+copy.  The pool is ratcheted and rewritten at every connection; the
+files you transfer are one-time bootstrap input.  Alternatively type
+entropy on the VAX: SSHKEYGEN /MAKE_ENTROPY=<file> /TYPED for the
+entropy and pool files, then SSHKEYGEN <seed> /ENTROPY_FILE=<ent>
+/COMMENT="host key".  Typed-key entropy is visible to anyone watching
+the session: type on a network you trust, over SSH rather than telnet.
+(Pre-seeding the kit's directories has not been tested with the kit;
+the standalone SSHD_INSTALL.COM in the source tree does it.)  After an
+install that made the files, replace them and RECORD the fingerprint.
+
+Client entropy pool
+-------------------
+The SSH client keeps its own ChaCha20 pool in [.SSH]RANDOM.DAT under
+each user's login directory and fails closed ("No entropy") without it.
+The installer seeds the pool of the user who ran the install (an
+existing pool is kept on re-install).  Every other user seeds their own
+once (the same bootstrap-quality caveat applies):
+
+    $ CREATE/DIRECTORY SYS$LOGIN:[.SSH]    (a benign error if it exists)
+    $ keygen :== $SYS$COMMON:[SYSEXE]SSHKEYGEN.EXE
+    $ keygen -n SYS$LOGIN:[.SSH]RANDOM.DAT
+
+Operating the server
+--------------------
+  Update the image    reinstall this kit (or a newer one).  Each
+                      connection starts a fresh process from the home
+                      image, so an upgrade needs no restart and
+                      established sessions are undisturbed.
+  Roll back           PRODUCT REMOVE, or copy a previous SSHD.EXE over
+                      [TCPIP$SSHD]SSHD.EXE
+  Rerun the install   keeps the installed host key and pool
+  Remove the service  PRODUCT REMOVE DROPBEAR: the service, verbs,
+                      help and client images go; the account, its home,
+                      [TCPIP$SSHD] (images, host key, pool) and
+                      SSH_SCP.EXE stay (AUTHORIZE REMOVE TCPIP$SSH to
+                      finish by hand)
+  Logs                [TCPIP$SSHD.LOG]SSHD_<pid>.LOG and .ERR.  They
+                      grow without limit: delete old ones
+  Connection limit    the service's /LIMIT (the kit sets 8)
+  Failed logins       SHOW LOGICAL/TABLE=SSH$FAIL *; clear with
+                      DEASSIGN/TABLE=SSH$FAIL/USER_MODE <name>
+  Back up             [TCPIP$SSHD], keeping the host seed and pool
+                      where others cannot read them
+
+Settings (logical names the server reads; define system-wide, or per
+connection in SSHD_RUN.COM):
+
+  SYS$ANNOUNCE, SSHD_BANNER        text shown before login (none)
+  SSHD_FAIL_MAX                    failures per user per address before
+                                   lockout (5)
+  SSHD_FAIL_SRC_MAX                failures per address (20)
+  SSHD_FAIL_WINDOW                 lockout window, seconds (600)
+  SSHD_X11_MAX                     X11 connections per session (16)
+  SSHD_TERM_8BIT                   1 gives the terminal EIGHTBIT (off)
+  SSHD_REKEY_BURST / _WINDOW       client-started rekeys per window
+                                   and its seconds (4, 60)
+
+Client use
+----------
+New logins have the SSH and SSHKEYGEN verbs (log out and in if the
+install just ran).  SSHKEYGEN makes user keys (Ed25519 by default);
+add them to SYS$SYSDEVICE:[TCPIP$SSH]AUTHORIZED_KEYS (one per line,
+ssh format) for public-key login.  The scp helper runs inside the
+server for scp sessions; every user can also run it directly:
+  $ SSH_SCP <options> [user@]host:...
+
+Licence
+-------
+See LICENSE.TXT in this directory: the Dropbear MIT-style licence, the
+Ohio State University notice for the DECUS SSH/1-derived idea, the
+Apache 2.0 notice for the OpenSSL-derived entropy collection, and the
+provenance summary of the VMS port.  All components are permissive.

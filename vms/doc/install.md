@@ -163,3 +163,20 @@ $ @SSH_CLIENT_INSTALL REMOVE
 ```
 
 Users must log out and in to see the new commands. To try the client without installing it, run `@SSH_LOGIN` from the build tree.
+
+## The PCSI kit: `BUILD_KIT.COM`
+
+The project's releases come as a PCSI kit, `DROPBEAR-VAXVMS-SSH-V2695-<n>-1.PCSI`: `PRODUCT INSTALL SSH /SOURCE=<directory>` installs the server on
+port 22, the `SSH` and `SSHKEYGEN` commands and the scp helper. You can make the same kit from your own build.
+
+1. Build everything with MMS ([developing.md](developing.md)), so the four images exist: `[.SRC]DROPBEAR_SSHD.EXE`, `[.SRC]SSH.EXE`,
+   `[.VMS.SSHD]SSHKEYGEN.EXE` and `[.VMS]SSH_SCP.EXE`.
+2. From the build root run `@[.VMS]BUILD_KIT.COM`. It gathers the images, the procedures, CLD and help files and the kit inputs in `vms/kit/`
+   into `[.KIT.MAT]`, then runs `PRODUCT PACKAGE SSH` on `vms/kit/DROPBEAR_PDF.TXT`. PCSI asks "Do you want to continue?": press Return. The kit
+   is written to `[.KIT]`, in the sequential format.
+3. The version is the one in the first line of `vms/kit/DROPBEAR_PDF.TXT`. PCSI version fields are two digits (`V26.95` is Dropbear 2026.95), and
+   `-<n>` is the port's own number. Change the number there before you make a kit that differs from a published one, because PCSI orders
+   `-0A` below `-1`, `-2` and `-10`.
+
+The kit holds the same files as `SSHD_INSTALL.COM` installs, plus `DROPBEAR$INSTALL.COM` and `DROPBEAR$REMOVE.COM`, which run inside PCSI. If
+there is no host key or entropy pool, the kit makes weak ones and prints `%DROPBEAR-W-WEAKENT`: install your own first (see above).
